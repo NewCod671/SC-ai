@@ -1006,7 +1006,384 @@ async function createMarkdownXlsx(markdown, title, project) {
   return workbook.xlsx.writeBuffer();
 }
 
-async function createMarkdownPptx(markdown, title, project) {
+function parseMarkdownSections(markdown) {
+  const sections = [];
+  let current = null;
+  for (const raw of String(markdown || "").split(/\r?\n/).slice(0, 3000)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const heading = line.match(/^#{1,2}\s+(.+)$/);
+    if (heading) {
+      current = { title: heading[1].replace(/[*_`]/g, "").trim(), lines: [], fields: new Map(), tables: [] };
+      sections.push(current);
+      continue;
+    }
+    if (!current) {
+      current = { title: "Overview", lines: [], fields: new Map(), tables: [] };
+      sections.push(current);
+    }
+    if (/^\|?\s*:?-{2,}/.test(line)) continue;
+    if (line.includes("|") && line.replace(/[|\s]/g, "")) {
+      const cells = line.replace(/^\|/, "").replace(/\|$/, "").split("|").map(cell => cell.trim().replace(/[*_`]/g, ""));
+      current.tables.push(cells);
+      continue;
+    }
+    const clean = line.replace(/^[-*+]\s+/, "").replace(/[*_`]/g, "").trim();
+    current.lines.push(clean);
+    const kv = clean.match(/^(.+?)\s+[—:]\s+(.+)$/);
+    if (kv) current.fields.set(kv[1].trim().toLowerCase(), kv[2].trim());
+  }
+  return sections;
+}
+
+const ECQ = {
+  red: "B91C1C",
+  dark: "3F3F46",
+  black: "000000",
+  white: "FFFFFF",
+  soft: "F8FAFC",
+  border: "E2E8F0",
+  muted: "6B7280",
+  ink: "111827",
+  comply: "5BB847",
+  ofi: "F5B700",
+  minor: "F27D16",
+  major: "E84A36"
+};
+
+function addEcqChrome(pptx, slide, { eyebrow, docCode, darkHeader = false } = {}) {
+  slide.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 0.14, h: 7.5, line: { color: ECQ.red, transparency: 100 }, fill: { color: ECQ.red } });
+  slide.addShape(pptx.ShapeType.rect, { x: 0, y: 7.36, w: 13.333, h: 0.14, line: { color: ECQ.black, transparency: 100 }, fill: { color: ECQ.black } });
+  slide.addShape(pptx.ShapeType.ellipse, { x: 0.42, y: 0.34, w: 0.08, h: 0.08, line: { color: ECQ.red, transparency: 100 }, fill: { color: ECQ.red } });
+  slide.addText(String(eyebrow || "INTERNAL AUDIT").toUpperCase(), { x: 0.58, y: 0.27, w: 6, h: 0.22, fontFace: "Aptos", fontSize: 8, bold: true, color: darkHeader ? "D1D5DB" : ECQ.muted, charSpacing: 1.5, margin: 0 });
+  slide.addText(`CONFIDENTIAL · ${docCode || "SC"}`, { x: 7.2, y: 0.27, w: 5.7, h: 0.22, fontFace: "Aptos", fontSize: 8, color: darkHeader ? "D1D5DB" : ECQ.muted, align: "right", charSpacing: 1, margin: 0 });
+  slide.addText("CONFIDENTIAL", { x: 10.8, y: 7.08, w: 2.1, h: 0.2, fontFace: "Aptos", fontSize: 7.5, color: darkHeader ? "9CA3AF" : ECQ.muted, align: "right", charSpacing: 1.5, margin: 0 });
+}
+
+function ecqBadgeColor(text) {
+  const key = String(text || "").trim().toLowerCase();
+  if (key.includes("major")) return ECQ.major;
+  if (key.includes("minor")) return ECQ.minor;
+  if (key.includes("ofi")) return ECQ.ofi;
+  if (key.includes("conform")) return ECQ.comply;
+  return ECQ.dark;
+}
+
+async function createIAClosePptx(markdown, title, project) {
+  const pptx = new pptxgen();
+  pptx.layout = "LAYOUT_WIDE";
+  pptx.author = "SC Control Center";
+  pptx.subject = `Project ${project.id}`;
+  pptx.title = title;
+  pptx.theme = { headFontFace: "Aptos Display", bodyFontFace: "Aptos", lang: "en-US" };
+
+  const sections = parseMarkdownSections(markdown);
+  const coverSec = sections.find(s => s.title.toLowerCase() === "cover");
+  const docCode = coverSec?.fields.get("document code") || project.id || "SC";
+  const orgName = coverSec?.fields.get("organization") || project.client || project.name || "";
+  const stdLabel = coverSec?.fields.get("standard") || "ISO/IEC 27001:2022";
+  const coverDate = coverSec?.fields.get("date") || "";
+
+  for (const sec of sections) {
+    const key = sec.title.toLowerCase();
+    const get = (label, fallback = "") => sec.fields.get(label.toLowerCase()) || fallback;
+
+    if (key === "cover") {
+      const slide = pptx.addSlide();
+      slide.background = { color: ECQ.white };
+      addEcqChrome(pptx, slide, { eyebrow: "E-CQURITY · INTERNAL DOCUMENT", docCode: `${docCode}${coverDate ? ` · ${coverDate}` : ""}` });
+      slide.addText(get("meeting", "CLOSING · MEETING"), { x: 0.8, y: 2.05, w: 6, h: 0.25, fontFace: "Aptos", fontSize: 10, bold: true, color: ECQ.muted, charSpacing: 2.5, margin: 0 });
+      slide.addText([{ text: "Internal\n", options: { color: ECQ.black } }, { text: "Audit", options: { color: ECQ.red } }], { x: 0.8, y: 2.4, w: 6.4, h: 2.05, fontFace: "Aptos Display", fontSize: 56, bold: true, margin: 0 });
+      slide.addShape(pptx.ShapeType.rect, { x: 0.8, y: 4.75, w: 5.4, h: 0.03, line: { color: "9CA3AF", transparency: 100 }, fill: { color: "9CA3AF" } });
+      slide.addText(orgName, { x: 0.8, y: 5.05, w: 6, h: 0.45, fontFace: "Aptos Display", fontSize: 22, bold: true, color: "1D4ED8", margin: 0, fit: "shrink" });
+      slide.addText(stdLabel, { x: 0.8, y: 5.75, w: 6, h: 0.3, fontFace: "Aptos", fontSize: 11, color: ECQ.muted, charSpacing: 1.5, margin: 0 });
+      slide.addShape(pptx.ShapeType.ellipse, { x: 7.9, y: 1.45, w: 4.5, h: 4.5, line: { color: ECQ.border, width: 1 }, fill: { color: ECQ.white, transparency: 100 } });
+      slide.addShape(pptx.ShapeType.ellipse, { x: 8.6, y: 2.15, w: 3.1, h: 3.1, line: { color: ECQ.border, width: 1 }, fill: { color: ECQ.white, transparency: 100 } });
+      slide.addText([{ text: "e", options: { color: ECQ.red } }, { text: "c", options: { color: "9CA3AF" } }, { text: "q", options: { color: ECQ.dark } }], { x: 8.4, y: 3.0, w: 3.5, h: 1.3, fontFace: "Aptos Display", fontSize: 64, bold: true, align: "center", margin: 0 });
+      continue;
+    }
+
+    if (key === "statement of engagement") {
+      const slide = pptx.addSlide();
+      slide.background = { color: ECQ.white };
+      slide.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 13.333, h: 3.55, line: { color: ECQ.dark, transparency: 100 }, fill: { color: ECQ.dark } });
+      addEcqChrome(pptx, slide, { eyebrow: "STATEMENT OF ENGAGEMENT", docCode, darkHeader: true });
+      slide.addText(get("headline", sec.lines[0] || title), { x: 0.65, y: 1.1, w: 11.8, h: 1.9, fontFace: "Aptos Display", fontSize: 26, bold: true, color: ECQ.white, valign: "middle", fit: "shrink", margin: 0 });
+      const cards = [
+        { k: "FRAMEWORK", v: get("framework", stdLabel), sub: get("framework detail", "Information Security Management System") },
+        { k: "PROGRAM", v: "Internal Audit", sub: get("program", "Closing · Activity") },
+        { k: get("delivery mode", "AUDIT DATES"), v: get("audit dates", "[TO BE CONFIRMED]"), sub: get("duration", "") }
+      ];
+      cards.forEach((c, idx) => {
+        const x = 0.55 + idx * 4.18;
+        slide.addShape(pptx.ShapeType.rect, { x, y: 4.1, w: 3.9, h: 2.35, line: { color: ECQ.border, width: 1 }, fill: { color: ECQ.white } });
+        slide.addShape(pptx.ShapeType.rect, { x, y: 4.1, w: 3.9, h: 0.08, line: { color: ECQ.red, transparency: 100 }, fill: { color: ECQ.red } });
+        slide.addText(String(c.k).toUpperCase(), { x: x + 0.25, y: 4.4, w: 3.4, h: 0.25, fontFace: "Aptos", fontSize: 9, bold: true, color: ECQ.muted, charSpacing: 1.5, margin: 0 });
+        slide.addText(String(c.v), { x: x + 0.25, y: 4.78, w: 3.4, h: 0.5, fontFace: "Aptos Display", fontSize: 20, bold: true, color: ECQ.ink, fit: "shrink", margin: 0 });
+        slide.addText(String(c.sub), { x: x + 0.25, y: 5.38, w: 3.4, h: 0.8, fontFace: "Aptos", fontSize: 11, color: ECQ.muted, fit: "shrink", margin: 0 });
+      });
+      continue;
+    }
+
+    if (key === "agenda") {
+      const slide = pptx.addSlide();
+      slide.background = { color: ECQ.white };
+      addEcqChrome(pptx, slide, { eyebrow: "AGENDA", docCode });
+      slide.addText("Agenda", { x: 0.55, y: 0.85, w: 12, h: 0.7, fontFace: "Aptos Display", fontSize: 34, bold: true, color: ECQ.ink, margin: 0 });
+      const items = sec.lines.slice(0, 6);
+      items.forEach((line, idx) => {
+        const m = line.match(/^(\d{2})\s+(.+)$/);
+        const num = m ? m[1] : String(idx + 1).padStart(2, "0");
+        const label = m ? m[2] : line;
+        const isLastOdd = idx === items.length - 1 && items.length % 2 === 1;
+        const x = isLastOdd ? 3.7 : (idx % 2 === 0 ? 0.55 : 6.75);
+        const y = 1.85 + Math.floor(idx / 2) * 1.65;
+        slide.addShape(pptx.ShapeType.rect, { x, y, w: 5.95, h: 1.35, line: { color: ECQ.border, width: 1 }, fill: { color: ECQ.white } });
+        slide.addShape(pptx.ShapeType.rect, { x, y, w: 0.1, h: 1.35, line: { color: ECQ.red, transparency: 100 }, fill: { color: ECQ.red } });
+        slide.addText(num, { x: x + 0.3, y: y + 0.22, w: 2, h: 0.4, fontFace: "Aptos Display", fontSize: 22, color: ECQ.red, margin: 0 });
+        slide.addText(label, { x: x + 0.3, y: y + 0.72, w: 5.3, h: 0.42, fontFace: "Aptos Display", fontSize: 17, bold: true, color: ECQ.ink, fit: "shrink", margin: 0 });
+      });
+      continue;
+    }
+
+    if (key === "01 project detail") {
+      const slide = pptx.addSlide();
+      slide.background = { color: ECQ.white };
+      addEcqChrome(pptx, slide, { eyebrow: "PROJECT DETAIL", docCode });
+      slide.addShape(pptx.ShapeType.rect, { x: 0.55, y: 0.9, w: 3.9, h: 5.9, line: { color: ECQ.red, transparency: 100 }, fill: { color: ECQ.red } });
+      slide.addText("01", { x: 0.85, y: 1.2, w: 3.3, h: 0.55, fontFace: "Aptos Display", fontSize: 32, color: ECQ.white, margin: 0 });
+      slide.addText("Project Detail", { x: 0.85, y: 1.8, w: 3.3, h: 0.5, fontFace: "Aptos Display", fontSize: 24, bold: true, color: ECQ.white, margin: 0 });
+      slide.addText(`${get("overview")}\n\n${get("context")}`, { x: 0.85, y: 2.5, w: 3.3, h: 3.9, fontFace: "Aptos", fontSize: 11.5, color: ECQ.white, valign: "top", fit: "shrink", margin: 0 });
+      [["RISK", get("risk")], ["OBJECTIVE", get("objective")], ["CONTROL", get("control")]].forEach(([label, body], idx) => {
+        const y = 0.9 + idx * 2.02;
+        slide.addShape(pptx.ShapeType.rect, { x: 4.65, y, w: 8.1, h: 1.85, line: { color: ECQ.border, width: 1 }, fill: { color: ECQ.white } });
+        slide.addText(label, { x: 5.0, y: y + 0.25, w: 7.4, h: 0.32, fontFace: "Aptos Display", fontSize: 14, bold: true, color: ECQ.ink, margin: 0 });
+        slide.addText(body, { x: 5.0, y: y + 0.65, w: 7.4, h: 1.0, fontFace: "Aptos", fontSize: 12, color: ECQ.dark, valign: "top", fit: "shrink", margin: 0 });
+      });
+      continue;
+    }
+
+    if (key === "internal audit objectives") {
+      const slide = pptx.addSlide();
+      slide.background = { color: ECQ.white };
+      slide.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 13.333, h: 3.35, line: { color: ECQ.dark, transparency: 100 }, fill: { color: ECQ.dark } });
+      addEcqChrome(pptx, slide, { eyebrow: "AUDIT OBJECTIVES", docCode, darkHeader: true });
+      slide.addText("Internal Audit Objectives", { x: 0.55, y: 1.05, w: 12, h: 0.65, fontFace: "Aptos Display", fontSize: 32, bold: true, color: ECQ.white, margin: 0 });
+      slide.addText(get("subtitle", ""), { x: 0.55, y: 1.85, w: 8.5, h: 0.8, fontFace: "Aptos", fontSize: 12.5, color: "E5E7EB", fit: "shrink", margin: 0 });
+      const cards = sec.lines.filter(l => /^\d{2}\./.test(l)).slice(0, 3);
+      cards.forEach((line, idx) => {
+        const m = line.match(/^(\d{2}\.)\s*(.+?)\s+[—:]\s+(.+)$/);
+        const x = 0.55 + idx * 4.18;
+        slide.addShape(pptx.ShapeType.rect, { x, y: 3.15, w: 3.9, h: 3.55, line: { color: ECQ.border, width: 1 }, fill: { color: ECQ.white } });
+        slide.addShape(pptx.ShapeType.rect, { x, y: 3.15, w: 0.1, h: 3.55, line: { color: ECQ.red, transparency: 100 }, fill: { color: ECQ.red } });
+        slide.addText(m ? m[1] : `0${idx + 1}.`, { x: x + 0.3, y: 3.4, w: 2, h: 0.5, fontFace: "Aptos Display", fontSize: 30, color: ECQ.red, margin: 0 });
+        slide.addText(m ? m[2] : "", { x: x + 0.3, y: 4.15, w: 3.35, h: 0.4, fontFace: "Aptos Display", fontSize: 15, bold: true, color: ECQ.ink, fit: "shrink", margin: 0 });
+        slide.addText(m ? m[3] : line, { x: x + 0.3, y: 4.65, w: 3.35, h: 1.8, fontFace: "Aptos", fontSize: 11.5, color: ECQ.dark, valign: "top", fit: "shrink", margin: 0 });
+      });
+      continue;
+    }
+
+    if (key === "scope") {
+      const slide = pptx.addSlide();
+      slide.background = { color: ECQ.white };
+      addEcqChrome(pptx, slide, { eyebrow: "SCOPE", docCode });
+      slide.addText("Scope", { x: 0.55, y: 0.9, w: 6, h: 0.65, fontFace: "Aptos Display", fontSize: 34, bold: true, color: ECQ.ink, margin: 0 });
+      const cards = [
+        ["01", "Certification Cycle", get("01 certification cycle", "")],
+        ["02", "Departments", get("02 departments", "")],
+        ["03", "Primary Storage", get("03 primary storage", "")],
+        ["04", "3rd Parties", get("04 3rd parties", "")]
+      ];
+      cards.forEach(([num, label, val], idx) => {
+        const col = idx % 2, row = Math.floor(idx / 2);
+        const x = 0.55 + col * 3.3, y = 2.0 + row * 1.95;
+        slide.addShape(pptx.ShapeType.rect, { x, y, w: 3.12, h: 1.75, line: { color: ECQ.border, width: 1 }, fill: { color: ECQ.white } });
+        slide.addText(num, { x: x + 0.2, y: y + 0.18, w: 1, h: 0.38, fontFace: "Aptos Display", fontSize: 18, color: ECQ.red, margin: 0 });
+        slide.addText(label, { x: x + 0.2, y: y + 0.62, w: 2.7, h: 0.28, fontFace: "Aptos Display", fontSize: 12, bold: true, color: ECQ.ink, margin: 0 });
+        slide.addText(val, { x: x + 0.2, y: y + 0.94, w: 2.7, h: 0.68, fontFace: "Aptos", fontSize: 10.5, color: ECQ.dark, valign: "top", fit: "shrink", margin: 0 });
+      });
+      slide.addShape(pptx.ShapeType.rect, { x: 7.25, y: 1.65, w: 5.5, h: 4.5, line: { color: ECQ.red, transparency: 100 }, fill: { color: ECQ.red } });
+      slide.addText("SITE ADDRESS", { x: 7.6, y: 2.15, w: 4.8, h: 0.25, fontFace: "Aptos", fontSize: 10, bold: true, color: ECQ.ink, charSpacing: 1.5, margin: 0 });
+      slide.addText(orgName, { x: 7.6, y: 2.55, w: 4.8, h: 0.4, fontFace: "Aptos Display", fontSize: 18, bold: true, color: ECQ.white, margin: 0 });
+      slide.addText(get("site address", "[TO BE CONFIRMED]"), { x: 7.6, y: 3.1, w: 4.8, h: 0.9, fontFace: "Aptos", fontSize: 12, color: ECQ.white, fit: "shrink", margin: 0 });
+      slide.addShape(pptx.ShapeType.rect, { x: 7.6, y: 4.55, w: 4.8, h: 0.02, line: { color: ECQ.white, transparency: 100 }, fill: { color: ECQ.white } });
+      slide.addText("REGION", { x: 7.6, y: 4.8, w: 2.1, h: 0.25, fontFace: "Aptos", fontSize: 10, bold: true, color: ECQ.ink, charSpacing: 1.5, margin: 0 });
+      slide.addText(get("region", "[TO BE CONFIRMED]"), { x: 7.6, y: 5.15, w: 2.1, h: 0.45, fontFace: "Aptos", fontSize: 11.5, bold: true, color: ECQ.white, margin: 0 });
+      slide.addText("ENGAGEMENT TYPE", { x: 9.8, y: 4.8, w: 2.6, h: 0.25, fontFace: "Aptos", fontSize: 10, bold: true, color: ECQ.ink, charSpacing: 1.5, margin: 0 });
+      slide.addText(get("engagement type", "[TO BE CONFIRMED]"), { x: 9.8, y: 5.15, w: 2.6, h: 0.45, fontFace: "Aptos", fontSize: 11.5, bold: true, color: ECQ.white, margin: 0 });
+      continue;
+    }
+
+    if (key === "02 timeline") {
+      const slide = pptx.addSlide();
+      slide.background = { color: ECQ.white };
+      addEcqChrome(pptx, slide, { eyebrow: "TIMELINE", docCode });
+      slide.addText([{ text: "02\n", options: { fontSize: 28, color: ECQ.red } }, { text: "Timeline", options: { fontSize: 36, bold: true, color: ECQ.ink } }], { x: 0.55, y: 0.65, w: 5, h: 1.25, fontFace: "Aptos Display", margin: 0 });
+      slide.addShape(pptx.ShapeType.rect, { x: 0.8, y: 4.18, w: 11.7, h: 0.05, line: { color: ECQ.red, transparency: 100 }, fill: { color: ECQ.red } });
+      const milestones = sec.lines.slice(0, 4);
+      milestones.forEach((line, idx) => {
+        const x = 0.45 + idx * 3.15;
+        const top = idx % 2 === 0;
+        const y = top ? 2.15 : 4.75;
+        slide.addShape(pptx.ShapeType.rect, { x, y, w: 2.95, h: 1.45, line: { color: ECQ.red, transparency: 100 }, fill: { color: ECQ.red } });
+        slide.addText(line, { x: x + 0.16, y: y + 0.14, w: 2.63, h: 1.18, fontFace: "Aptos", fontSize: 10.5, color: ECQ.white, valign: "top", fit: "shrink", margin: 0 });
+        slide.addShape(pptx.ShapeType.ellipse, { x: x + 1.38, y: 4.1, w: 0.2, h: 0.2, line: { color: ECQ.red, width: 2 }, fill: { color: ECQ.white } });
+        if (idx === 2) {
+          slide.addShape(pptx.ShapeType.rect, { x: x + 0.9, y: 4.45, w: 1.15, h: 0.42, rectRadius: 0.1, line: { color: ECQ.black, transparency: 100 }, fill: { color: ECQ.black } });
+          slide.addText("YOU ARE HERE", { x: x + 0.9, y: 4.48, w: 1.15, h: 0.36, fontFace: "Aptos", fontSize: 8.5, bold: true, color: ECQ.white, align: "center", valign: "middle", margin: 0 });
+        }
+      });
+      continue;
+    }
+
+    if (key === "03 assessment methods" || key === "04 code of conduct") {
+      const isMethods = key === "03 assessment methods";
+      const slide = pptx.addSlide();
+      slide.background = { color: ECQ.white };
+      addEcqChrome(pptx, slide, { eyebrow: isMethods ? "ASSESSMENT METHODS" : "CODE OF CONDUCT", docCode });
+      slide.addText(isMethods ? "03" : "04", { x: 0.55, y: 0.65, w: 2, h: 0.45, fontFace: "Aptos Display", fontSize: 28, color: ECQ.red, margin: 0 });
+      slide.addText(isMethods ? "Assessment Methods" : "Code of Conduct", { x: 0.55, y: 1.15, w: 7, h: 0.55, fontFace: "Aptos Display", fontSize: 32, bold: true, color: ECQ.ink, margin: 0 });
+      slide.addText(get("subtitle", ""), { x: 0.55, y: 1.85, w: 11.8, h: 0.5, fontFace: "Aptos", fontSize: 11.5, color: ECQ.dark, fit: "shrink", margin: 0 });
+      const cards = sec.lines.filter(l => /^\d{2}\.?\s/.test(l));
+      if (isMethods) {
+        cards.slice(0, 5).forEach((line, idx) => {
+          const m = line.match(/^(\d{2}\.)\s*(.+?)\s+[—:]\s+(.+)$/);
+          const x = 0.45 + idx * 2.52;
+          slide.addShape(pptx.ShapeType.rect, { x, y: 2.75, w: 2.34, h: 3.7, line: { color: ECQ.border, width: 1 }, fill: { color: ECQ.white } });
+          slide.addShape(pptx.ShapeType.rect, { x, y: 2.75, w: 2.34, h: 0.08, line: { color: ECQ.red, transparency: 100 }, fill: { color: ECQ.red } });
+          slide.addText(m ? m[1] : `0${idx + 1}.`, { x: x + 0.16, y: 3.0, w: 1.5, h: 0.4, fontFace: "Aptos Display", fontSize: 24, color: ECQ.red, margin: 0 });
+          slide.addText(m ? m[2] : "", { x: x + 0.16, y: 3.6, w: 2.02, h: 0.42, fontFace: "Aptos Display", fontSize: 13, bold: true, color: ECQ.ink, fit: "shrink", margin: 0 });
+          slide.addText(m ? m[3] : line, { x: x + 0.16, y: 4.1, w: 2.02, h: 2.15, fontFace: "Aptos", fontSize: 10.5, color: ECQ.dark, valign: "top", fit: "shrink", margin: 0 });
+        });
+      } else {
+        cards.slice(0, 8).forEach((line, idx) => {
+          const m = line.match(/^(\d{2})\s+(.+?)\s+[—:]\s+(.+)$/);
+          const col = idx % 4, row = Math.floor(idx / 4);
+          const x = 0.55 + col * 3.12, y = 2.45 + row * 2.25;
+          slide.addShape(pptx.ShapeType.rect, { x, y, w: 2.94, h: 2.05, line: { color: ECQ.border, width: 1 }, fill: { color: ECQ.white } });
+          slide.addShape(pptx.ShapeType.rect, { x, y, w: 2.94, h: 0.07, line: { color: ECQ.red, transparency: 100 }, fill: { color: ECQ.red } });
+          slide.addText(m ? m[1] : String(idx + 1).padStart(2, "0"), { x: x + 0.16, y: y + 0.18, w: 1, h: 0.28, fontFace: "Aptos", fontSize: 11, bold: true, color: ECQ.red, margin: 0 });
+          slide.addText(m ? m[2] : "", { x: x + 0.16, y: y + 0.52, w: 2.6, h: 0.34, fontFace: "Aptos Display", fontSize: 13, bold: true, color: ECQ.ink, fit: "shrink", margin: 0 });
+          slide.addText(m ? m[3] : line, { x: x + 0.16, y: y + 0.92, w: 2.6, h: 1.0, fontFace: "Aptos", fontSize: 10, color: ECQ.dark, valign: "top", fit: "shrink", margin: 0 });
+        });
+      }
+      continue;
+    }
+
+    if (key === "assessment criteria") {
+      const slide = pptx.addSlide();
+      slide.background = { color: ECQ.white };
+      addEcqChrome(pptx, slide, { eyebrow: "CRITERIA", docCode });
+      slide.addText("Criteria", { x: 0.55, y: 0.85, w: 6, h: 0.6, fontFace: "Aptos Display", fontSize: 34, bold: true, color: ECQ.ink, margin: 0 });
+      slide.addText(get("subtitle", ""), { x: 6.2, y: 0.95, w: 6.5, h: 0.45, fontFace: "Aptos", fontSize: 10.5, color: ECQ.muted, align: "right", fit: "shrink", margin: 0 });
+      const rows = sec.tables.length ? sec.tables : [["CLASSIFICATION", "DESCRIPTION", "Time to Respond", "Time to Closed"]];
+      const tableData = rows.map((cells, rIdx) => cells.map((cell, cIdx) => {
+        if (rIdx === 0) return { text: cell, options: { fill: { color: ECQ.black }, color: ECQ.white, bold: true, fontSize: 11, align: cIdx === 1 ? "left" : "center", valign: "middle" } };
+        if (cIdx === 0) return { text: cell, options: { fill: { color: ecqBadgeColor(cell) }, color: ECQ.white, bold: true, fontSize: 12, align: "center", valign: "middle" } };
+        return { text: cell, options: { fill: { color: ECQ.white }, color: ECQ.ink, fontSize: 10.5, align: cIdx === 1 ? "left" : "center", valign: "middle" } };
+      }));
+      slide.addTable(tableData, { x: 0.55, y: 1.65, w: 12.2, colW: [2.0, 6.4, 1.9, 1.9], rowH: [0.65, 1.15, 1.15, 1.05, 1.05], border: { type: "solid", color: ECQ.border, pt: 1 } });
+      continue;
+    }
+
+    if (key === "05 summary of findings") {
+      const slide = pptx.addSlide();
+      slide.background = { color: ECQ.white };
+      addEcqChrome(pptx, slide, { eyebrow: "SUMMARY OF FINDINGS", docCode });
+      slide.addText([{ text: "05\n", options: { fontSize: 28, color: ECQ.red } }, { text: "Summary of Findings", options: { fontSize: 32, bold: true, color: ECQ.ink } }], { x: 0.55, y: 0.6, w: 7, h: 1.1, fontFace: "Aptos Display", margin: 0 });
+      [["R", 1.85, 2.0], ["D", 0.75, 3.25], ["E", 2.95, 3.25]].forEach(([ch, x, y]) => {
+        slide.addShape(pptx.ShapeType.ellipse, { x, y, w: 1.75, h: 1.75, line: { color: ECQ.red, width: 3 }, fill: { color: "F3F4F6" } });
+        slide.addText(ch, { x, y, w: 1.75, h: 1.75, fontFace: "Aptos Display", fontSize: 38, bold: true, color: ECQ.red, align: "center", valign: "middle", margin: 0 });
+      });
+      const deliverables = get("deliverables", "Audit Plan | Audit Checklist | Internal Audit Report | Presentation").split("|").map(s => s.trim()).filter(Boolean);
+      slide.addText("Deliverable", { x: 5.5, y: 3.1, w: 1.9, h: 0.4, fontFace: "Aptos Display", fontSize: 16, bold: true, color: ECQ.red, align: "right", margin: 0 });
+      slide.addShape(pptx.ShapeType.rect, { x: 7.55, y: 1.8, w: 0.08, h: 3.4, line: { color: ECQ.red, transparency: 100 }, fill: { color: ECQ.red } });
+      deliverables.slice(0, 4).forEach((item, idx) => {
+        const y = 1.9 + idx * 0.85;
+        slide.addShape(pptx.ShapeType.rect, { x: 7.75, y, w: 4.8, h: 0.62, line: { color: ECQ.border, width: 1 }, fill: { color: ECQ.white } });
+        slide.addText(item, { x: 7.95, y, w: 4.4, h: 0.62, fontFace: "Aptos", fontSize: 12, bold: true, color: ECQ.ink, valign: "middle", fit: "shrink", margin: 0 });
+      });
+      const countsText = sec.lines.filter(l => /^(Conformity|OFI|Minor NC|Major NC|Needs Review|Unassessed)/i.test(l)).join("   ·   ");
+      const rdeText = `Requirement: ${get("requirement", "")}\nDiscrepancy: ${get("discrepancy", "")}\nEvidence: ${get("evidence", "")}${countsText ? `\nSummary: ${countsText}` : ""}`;
+      slide.addShape(pptx.ShapeType.rect, { x: 0.55, y: 5.35, w: 0.06, h: 1.45, line: { color: ECQ.red, transparency: 100 }, fill: { color: ECQ.red } });
+      slide.addText(rdeText, { x: 0.78, y: 5.35, w: 11.8, h: 1.45, fontFace: "Aptos", fontSize: 11, color: ECQ.ink, valign: "top", fit: "shrink", margin: 0 });
+      continue;
+    }
+
+    if (key === "clauses and annex") {
+      const header = sec.tables[0] || ["KEY REQUIREMENTS", "CRITERIA", "Audit Findings"];
+      const bodyRows = sec.tables.slice(1);
+      const chunks = [];
+      for (let i = 0; i < Math.max(1, bodyRows.length); i += 6) chunks.push(bodyRows.slice(i, i + 6));
+      for (const chunk of chunks) {
+        const slide = pptx.addSlide();
+        slide.background = { color: ECQ.white };
+        addEcqChrome(pptx, slide, { eyebrow: "SUMMARY OF FINDINGS", docCode });
+        slide.addText("Clauses and Annex", { x: 0.55, y: 0.8, w: 12, h: 0.6, fontFace: "Aptos Display", fontSize: 30, bold: true, color: ECQ.ink, margin: 0 });
+        const tableData = [
+          header.map(h => ({ text: h, options: { fill: { color: ECQ.soft }, color: ECQ.muted, bold: true, fontSize: 10, valign: "middle" } })),
+          ...(chunk.length ? chunk : [["No findings", "—", "No OFI or nonconformity findings recorded."]]).map(row => [
+            { text: row[0] || "", options: { fill: { color: ECQ.white }, color: ECQ.ink, bold: true, fontSize: 10, valign: "middle" } },
+            { text: row[1] || "—", options: { fill: { color: row[1] === "—" ? ECQ.soft : ecqBadgeColor(row[1]) }, color: row[1] === "—" ? ECQ.muted : ECQ.white, bold: true, fontSize: 10, align: "center", valign: "middle" } },
+            { text: row[2] || "", options: { fill: { color: ECQ.white }, color: ECQ.dark, fontSize: 10, valign: "middle" } }
+          ])
+        ];
+        slide.addTable(tableData, { x: 0.55, y: 1.55, w: 12.2, colW: [3.2, 1.35, 7.65], border: { type: "solid", color: ECQ.border, pt: 0.75 } });
+      }
+      continue;
+    }
+
+    if (key === "conclusion") {
+      const slide = pptx.addSlide();
+      slide.background = { color: ECQ.white };
+      addEcqChrome(pptx, slide, { eyebrow: "SUMMARY OF FINDINGS", docCode });
+      slide.addText("Conclusion", { x: 0.55, y: 0.85, w: 6, h: 0.65, fontFace: "Aptos Display", fontSize: 34, bold: true, color: ECQ.ink, margin: 0 });
+      slide.addText(`${get("summary 1", "")}\n\n${get("summary 2", "")}`, { x: 0.55, y: 1.9, w: 6.1, h: 4.6, fontFace: "Aptos", fontSize: 13.5, color: ECQ.dark, valign: "top", fit: "shrink", margin: 0 });
+      slide.addShape(pptx.ShapeType.rect, { x: 7.0, y: 1.8, w: 5.7, h: 1.35, line: { color: ECQ.red, transparency: 100 }, fill: { color: ECQ.red } });
+      slide.addText(`RECOMMENDED OUTCOME\n${get("recommended outcome", "")}`, { x: 7.25, y: 1.95, w: 5.2, h: 1.05, fontFace: "Aptos", fontSize: 11, color: ECQ.white, valign: "top", fit: "shrink", margin: 0 });
+      slide.addShape(pptx.ShapeType.rect, { x: 7.0, y: 3.35, w: 5.7, h: 1.3, line: { color: ECQ.black, transparency: 100 }, fill: { color: ECQ.black } });
+      slide.addText(`NEXT STEP\n${get("next step", "")}`, { x: 7.25, y: 3.5, w: 5.2, h: 1.0, fontFace: "Aptos", fontSize: 11.5, bold: true, color: ECQ.white, valign: "top", fit: "shrink", margin: 0 });
+      slide.addShape(pptx.ShapeType.rect, { x: 7.0, y: 4.85, w: 5.7, h: 0.95, line: { color: ECQ.border, width: 1 }, fill: { color: ECQ.white } });
+      slide.addText(`PREPARED BY\n${get("prepared by", "E-CQURITY (Thailand) Co., Ltd.")}   |   ${get("prepared date", coverDate)}`, { x: 7.25, y: 4.98, w: 5.2, h: 0.7, fontFace: "Aptos", fontSize: 11, color: ECQ.ink, valign: "top", fit: "shrink", margin: 0 });
+      continue;
+    }
+
+    if (key === "thank you") {
+      const slide = pptx.addSlide();
+      slide.background = { color: ECQ.black };
+      slide.addText("END OF CLOSING MEETING", { x: 0.55, y: 0.27, w: 5, h: 0.22, fontFace: "Aptos", fontSize: 8, color: "9CA3AF", charSpacing: 1.5, margin: 0 });
+      slide.addText("CONFIDENTIAL", { x: 10.5, y: 0.27, w: 2.3, h: 0.22, fontFace: "Aptos", fontSize: 8, color: "9CA3AF", align: "right", charSpacing: 1.5, margin: 0 });
+      slide.addText([{ text: "Thank\n", options: { color: ECQ.white } }, { text: "You", options: { color: ECQ.red } }], { x: 1.5, y: 1.6, w: 10.33, h: 3.1, fontFace: "Aptos Display", fontSize: 72, bold: true, align: "center", valign: "middle", margin: 0 });
+      slide.addShape(pptx.ShapeType.rect, { x: 5.65, y: 5.2, w: 2.0, h: 0.03, line: { color: ECQ.red, transparency: 100 }, fill: { color: ECQ.red } });
+      slide.addText([{ text: "e", options: { color: ECQ.red } }, { text: "c", options: { color: "9CA3AF" } }, { text: "q", options: { color: ECQ.dark } }], { x: 5.0, y: 5.45, w: 3.33, h: 0.9, fontFace: "Aptos Display", fontSize: 40, bold: true, align: "center", margin: 0 });
+      continue;
+    }
+
+    // Fallback for any additional custom section added by the user
+    const slide = pptx.addSlide();
+    slide.background = { color: ECQ.white };
+    addEcqChrome(pptx, slide, { eyebrow: sec.title, docCode });
+    slide.addText(sec.title, { x: 0.55, y: 0.85, w: 12, h: 0.6, fontFace: "Aptos Display", fontSize: 28, bold: true, color: ECQ.ink, margin: 0, fit: "shrink" });
+    if (sec.tables.length) {
+      const tableData = sec.tables.map((row, idx) => row.map(cell => ({
+        text: cell,
+        options: { fill: { color: idx === 0 ? ECQ.black : ECQ.white }, color: idx === 0 ? ECQ.white : ECQ.ink, bold: idx === 0, fontSize: 10.5 }
+      })));
+      slide.addTable(tableData, { x: 0.55, y: 1.65, w: 12.2, border: { type: "solid", color: ECQ.border, pt: 0.75 } });
+    } else {
+      const bullets = (sec.lines.length ? sec.lines : ["No content provided."]).slice(0, 10).map(text => ({
+        text: text.slice(0, 1500),
+        options: { bullet: { indent: 16 }, hanging: 4, breakLine: true }
+      }));
+      slide.addText(bullets, { x: 0.65, y: 1.65, w: 12.0, h: 5.1, fontFace: "Aptos", fontSize: 15, color: ECQ.dark, valign: "top", fit: "shrink", paraSpaceAfterPt: 10, margin: 0 });
+    }
+  }
+
+  return pptx.write({ outputType: "nodebuffer" });
+}
+
+async function createMarkdownPptx(markdown, title, project, fullPresentation) {
+  if (fullPresentation) return createIAClosePptx(markdown, title, project);
   const pptx = new pptxgen();
   pptx.layout = "LAYOUT_WIDE";
   pptx.author = "SC Control Center";
@@ -1038,15 +1415,15 @@ async function createMarkdownPptx(markdown, title, project) {
       const bullets = lines.slice(offset, offset + 6).map(text => ({ text: text.slice(0, 1500), options: { bullet: { indent: 18 }, hanging: 4, breakLine: true } }));
       slide.addText(bullets, { x: 0.8, y: 1.35, w: 11.7, h: 5.55, fontFace: "Aptos", fontSize: 19, color: "243B53", margin: 0.08, valign: "top", breakLine: false, fit: "shrink", paraSpaceAfterPt: 14 });
     }
-    if (slideNumber > 21) break;
+    if (!fullPresentation && slideNumber > 21) break;
   }
   return pptx.write({ outputType: "nodebuffer" });
 }
 
-export async function exportMarkdownProjectDocument(markdown, title, project, format) {
+export async function exportMarkdownProjectDocument(markdown, title, project, format, { fullPresentation = false } = {}) {
   if (format === "docx") return { buffer: await createMarkdownDocx(markdown,title,project), mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", extension: "docx" };
   if (format === "xlsx") return { buffer: await createMarkdownXlsx(markdown,title,project), mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", extension: "xlsx" };
-  if (format === "pptx") return { buffer: await createMarkdownPptx(markdown,title,project), mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation", extension: "pptx" };
+  if (format === "pptx") return { buffer: await createMarkdownPptx(markdown,title,project,fullPresentation), mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation", extension: "pptx" };
   throw new Error("unsupported_export_format");
 }
 

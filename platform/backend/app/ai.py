@@ -343,7 +343,7 @@ class HTTPProvider:
                 self.record_usage({'request_seconds':time.perf_counter()-began,'control_ids':[c['id'] for c in payload.get('controls',[])]})
 
     def request(self, operation, payload):
-        if operation=='assess':payload=assessment_policy.prepare(payload)
+        if operation=='assess':payload=assessment_policy.model_payload(payload)
         import httpx
         headers = {'Authorization': 'Bearer '+self.api_key} if self.api_key else {}
         from .answer_departments import INSTRUCTION as DEPARTMENT_INSTRUCTION
@@ -482,7 +482,7 @@ class OllamaProvider(HTTPProvider):
         self.name = 'ollama:' + self.model
 
     def request(self, operation, payload):
-        if operation=='assess':payload=assessment_policy.prepare(payload)
+        if operation=='assess':payload=assessment_policy.model_payload(payload)
         item_schemas = {
             'questions': {'type': 'object', 'additionalProperties': False,
                           'properties': {'control_ids': {'type': 'array', 'items': {'type': 'string'}, 'minItems': 1, 'uniqueItems': True},

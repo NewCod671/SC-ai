@@ -12,6 +12,7 @@ def fingerprints(payload,provider):
     payload=assessment_policy.prepare(payload)
     return {c['id']:digest({'version':VERSION,'provider':provider,'prompt_profile':os.getenv('AI_ASSESS_PROMPT_PROFILE','compact-v1'),'audit_version':assessment_policy.SC_GRADING_VERSION if assessment_policy.answer_based(payload) else AUDIT_VERSION,'assessment_basis':payload.get('assessment_basis',assessment_policy.DEFAULT),
         'control':{k:c.get(k) for k in ('id','requirement')},
+        'related_saved_notes':c.get('related_saved_notes', []),
         'grading_examples':c.get('grading_examples',[]),
         'standard_guidance':c.get('standard_guidance',''),
         'standard':payload.get('standard'),

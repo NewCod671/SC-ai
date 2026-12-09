@@ -36,6 +36,30 @@ ISO27001_2022_CLAUSE_RULES: dict[str, str] = {
         'checklist prompt asks for them or a related 6.1 note mentions risk management. Flag only an '
         'absent issue category (internal or external) or a material ambiguity about ISMS relevance.'
     ),
+    'A.7.9': (
+        'For A.7.9, assess actual off-site asset protection; do not require location tracking, a checkout log, '
+        'a formal procedure, or protection against shoulder surfing as standalone topics without that basis. '
+        'Do not ask whether hypothetical additional off-site asset types exist unless the current or applicable '
+        'related notes identify a material asset or off-site use not addressed by the stated safeguards. '
+    ),
+    '4.4': (
+        'For clause 4.4, use the recorded process interactions, monitoring and improvement activity together. '
+        'Do not ask for a blanket statement that the whole ISMS conforms or continually improves. '
+    ),
+    'A.7.2': (
+        'For A.7.2, check how entry is restricted in the recorded areas; do not assume that more secure areas exist '
+        'or demand population-wide proof for a bounded visitor-record exception. '
+        'Read a statement about badge readers and named access at both server-room and network-room doors as evidence '
+        'for both rooms. A separate delivery point does not imply access to a secure area. '
+    ),
+    'A.8.5': (
+        'For A.8.5, generic error messages are an example safeguard, not a required coverage topic '
+        'unless the note records an applicable policy requirement or a risk tied to authentication responses. '
+    ),
+    'A.8.28': (
+        'For A.8.28, a time-bounded exception on a named system and explicit controls operating on other active '
+        'repositories locate the gap; do not ask whether the same gap hypothetically exists elsewhere. '
+    ),
     '4.2': (
         'For clause 4.2, check three topics: relevant interested parties, their relevant information '
         'security requirements, and which requirements the organization addresses through the ISMS. '
@@ -70,6 +94,12 @@ ISO27001_2022_CLAUSE_RULES: dict[str, str] = {
         'evaluating conformity or marking coverage complete.'
     ),
     'A.5.19': (
+        'For A.5.19, "questionnaire pending" already records that the questionnaire is incomplete; '
+        'do not ask for its results. Non-production use alone does not establish exclusion. '
+        'If that supplier could materially change the scope or severity of a confirmed lapse, ask whether it '
+        'is subject to the supplier security review requirement or covered by another evaluation. '
+        'When assessing the control, retain the confirmed lapse but use Needs Review if that distinct unresolved '
+        'scope fact could change its overall grade. '
         'For Annex A.5.19, pre-contract checks together with recurring or change-triggered review '
         'and operating safeguards describe how supplier risks are managed after selection. Whether '
         'a supplier signed contractual security terms is a separate topic under A.5.20 and does '
@@ -79,6 +109,8 @@ ISO27001_2022_CLAUSE_RULES: dict[str, str] = {
         'safeguards or monitoring remained in place (without waiting for follow-up closure).'
     ),
     'A.5.22': (
+        'For A.5.22, "all in-scope vendors covered" with monitoring described for critical and routine vendors '
+        'establishes the monitoring scope. Do not ask for an additional supplier population unless the note identifies an uncovered applicable supplier. '
         'For Annex A.5.22, critical-supplier reviews alone do not establish how other applicable '
         'supplier services are covered. Accept documented risk-based monitoring or a clear '
         'statement that the reviewed suppliers are the applicable scope. If the note establishes '

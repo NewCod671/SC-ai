@@ -1,5 +1,5 @@
 """Isolated experimental assessment workflow and explicit human-reviewed examples."""
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextvars import copy_context
 from copy import copy,deepcopy
 from itertools import islice
@@ -64,6 +64,7 @@ def make_case(inputs,control,examples,grading_cases=None,standard_knowledge=None
     questions=[{k:v for k,v in q.items() if k not in {'department','departments'}}
         for q in inputs['questions'] if cid in q.get('control_ids',[q.get('control_id')])]
     case_control={k:v for k,v in control.items() if k in {'id','requirement'}}
+    case_control['related_saved_notes'] = assessment_policy.related_notes(control, inputs['answers'][cid].get('text', ''), inputs['answers'])
     grading_enabled=True if standard_profile is None else standard_profile.grading_knowledge_enabled
     case_control['grading_examples']=grading_knowledge.examples(control,grading_cases,enabled=grading_enabled)
     if standard_profile is not None:
@@ -145,8 +146,8 @@ def control_batches(controls,cases,size,char_limit):
 
 def batch_workers():
     try:
-        workers=int(os.getenv('CODEX_BATCH_WORKERS','2'))
-        if not 1<=workers<=2:raise ValueError()
+        workers=int(os.getenv('CODEX_BATCH_WORKERS','4'))
+        if not 1<=workers<=8:raise ValueError()
         return workers
     except ValueError:raise HTTPException(503,'Invalid Codex batch worker configuration')
 
@@ -255,11 +256,78 @@ def run(db,assessment_id,body,provider_factory=None):
     db.add(record);db.commit();run_id=record.id
     assessment_jobs.publish(phase='codex',total=len(controls),completed_ids=reused,validated_ids=reused)
     failures=0
+    any_succeeded=False
+    in_flight={}
     executor=ThreadPoolExecutor(max_workers=workers,thread_name_prefix='codex-batch') if workers>1 else None
     def save(status):
         snapshot['assessment_plan']=deepcopy(plan);snapshot['usage']=process_usage(provider,time.perf_counter()-started)
         record.status=status;record.snapshot=deepcopy(snapshot);record.results=[deepcopy(values[c['id']]) for c in controls]
         db.add(record);db.commit()
+    order={c['id']:i for i,c in enumerate(controls)}
+    def finish_repair(cid,step,fallback,repaired,rep_err,rep_usage):
+        provider.usage_calls.extend(rep_usage)
+        final_val=repaired if (repaired is not None and not rep_err and not audit_classification.has_conflict(repaired,answer_based=True)) else fallback
+        if rep_err:
+            plan['warnings'].append({'control_ids':[cid],'code':rep_err,'stage':'codex_repair','step':step})
+        values[cid]=final_val
+        plan['ai_control_ids'].append(cid)
+        assessment_jobs.publish(completed_ids=[cid],validated_ids=[cid])
+    def process_batch(batch,rows,batch_error,usage,seconds,pending_repairs=None):
+        nonlocal failures,any_succeeded
+        ids=[c['id'] for c in batch]
+        step=order[ids[0]]+1
+        plan['requests']+=1
+        provider.usage_calls.extend(usage)
+        failed=[];valid=[]
+        for cid in ids:
+            assessment_jobs.check_cancelled()
+            try:
+                if batch_error:raise codex_provider.CodexError(batch_error)
+                matches=[row for row in rows if isinstance(row,dict) and row.get('control_id')==cid]
+                if len(matches)!=1:raise codex_provider.CodexError('codex_batch_coverage_invalid')
+                raw_row=matches[0]
+                conflict=audit_classification.has_conflict(raw_row,answer_based=True)
+                validated=codex_provider.validate_result({'finding':raw_row},cases[cid])
+                if not conflict and (validated.get('audit') or {}).get('reason')==audit_classification.CONFLICT_REASON:
+                    conflict=audit_classification.CONFLICT_REASON
+                if conflict:
+                    repair_case={
+                        **cases[cid],
+                        'elevate_reasoning':True,
+                        'repair_instruction':(
+                            f'REPAIR PASS: Your previous classification had conflicting fields ({conflict}). '
+                            'Re-evaluate this single control carefully and return a strictly consistent finding '
+                            'where status, audit.category, audit.requirement_gap, audit.system_impact, and '
+                            'recommendation obey all contract rules.'
+                        ),
+                    }
+                    plan['repair_requests']+=1
+                    plan['requests']+=1
+                    if pending_repairs is not None:
+                        values[cid]=validated
+                        valid.append(cid)
+                        fut=executor.submit(copy_context().run,assess_repair,provider,repair_case)
+                        pending_repairs[fut]=('repair',cid,step,validated)
+                        continue
+                    repaired,rep_err,rep_usage=assess_repair(provider,repair_case)
+                    finish_repair(cid,step,validated,repaired,rep_err,rep_usage)
+                    valid.append(cid)
+                else:
+                    values[cid]=validated
+                    plan['ai_control_ids'].append(cid);valid.append(cid)
+                    assessment_jobs.publish(completed_ids=[cid],validated_ids=[cid])
+            except (ValueError,TypeError,KeyError) as exc:
+                code=exc.code if isinstance(exc,codex_provider.CodexError) else 'codex_validation_failed'
+                plan['failed_control_ids'].append(cid);failed.append(cid)
+                plan['warnings'].append({'control_ids':[cid],'code':code,'stage':'codex','step':step})
+                values[cid]=pending(cid,'Codex assessment failed ('+code+').',cases[cid]['control'].get('assessment_questions',[]))
+                assessment_jobs.publish(completed_ids=[cid],failed_ids=[cid])
+        plan['batch_metrics'].append({'control_ids':ids,'seconds':seconds,'validated':len(valid),'failed':len(failed)})
+        plan['control_metrics'].extend({'control_id':cid,'seconds':seconds/len(ids),'timing_basis':'shared_batch_average'} for cid in ids)
+        if valid:any_succeeded=True
+        failures=failures+1 if failed and not valid else 0
+        save('running')
+        return step+len(batch)
     try:
         work=[]
         for control in controls:
@@ -270,67 +338,73 @@ def run(db,assessment_id,body,provider_factory=None):
                 assessment_jobs.publish(completed_ids=[cid])
             else:work.append(control)
         batches=control_batches(work,cases,size,char_limit)
-        for batch,(rows,batch_error,usage,seconds) in batch_results(executor,batches,provider,cases,workers,lambda:3-failures):
-            assessment_jobs.check_cancelled()
-            ids=[c['id'] for c in batch]
-            step=next(i for i,c in enumerate(controls,1) if c['id']==ids[0])
-            plan['requests']+=1
-            provider.usage_calls.extend(usage)
-            failed=[];valid=[]
-            for cid in ids:
+        if workers==1:
+            for batch in batches:
                 assessment_jobs.check_cancelled()
-                try:
-                    if batch_error:raise codex_provider.CodexError(batch_error)
-                    matches=[row for row in rows if isinstance(row,dict) and row.get('control_id')==cid]
-                    if len(matches)!=1:raise codex_provider.CodexError('codex_batch_coverage_invalid')
-                    raw_row=matches[0]
-                    conflict=audit_classification.has_conflict(raw_row,answer_based=True)
-                    validated=codex_provider.validate_result({'finding':raw_row},cases[cid])
-                    if not conflict and (validated.get('audit') or {}).get('reason')==audit_classification.CONFLICT_REASON:
-                        conflict=audit_classification.CONFLICT_REASON
-                    if conflict:
-                        repair_case={
-                            **cases[cid],
-                            'elevate_reasoning':True,
-                            'repair_instruction':(
-                                f'REPAIR PASS: Your previous classification had conflicting fields ({conflict}). '
-                                'Re-evaluate this single control carefully and return a strictly consistent finding '
-                                'where status, audit.category, audit.requirement_gap, audit.system_impact, and '
-                                'recommendation obey all contract rules.'
-                            ),
-                        }
-                        plan['repair_requests']+=1
-                        plan['requests']+=1
-                        repaired,rep_err,rep_usage=assess_repair(provider,repair_case)
-                        provider.usage_calls.extend(rep_usage)
-                        if repaired is not None and not rep_err and not audit_classification.has_conflict(repaired,answer_based=True):
-                            validated=repaired
-                        elif rep_err:
-                            plan['warnings'].append({'control_ids':[cid],'code':rep_err,'stage':'codex_repair','step':step})
-                    values[cid]=validated
-                    plan['ai_control_ids'].append(cid);valid.append(cid)
-                    assessment_jobs.publish(completed_ids=[cid],validated_ids=[cid])
-                except (ValueError,TypeError,KeyError) as exc:
-                    code=exc.code if isinstance(exc,codex_provider.CodexError) else 'codex_validation_failed'
-                    plan['failed_control_ids'].append(cid);failed.append(cid)
-                    plan['warnings'].append({'control_ids':[cid],'code':code,'stage':'codex','step':step})
-                    values[cid]=pending(cid,'Codex assessment failed ('+code+').',cases[cid]['control'].get('assessment_questions',[]))
-                    assessment_jobs.publish(completed_ids=[cid],failed_ids=[cid])
-            plan['batch_metrics'].append({'control_ids':ids,'seconds':seconds,'validated':len(valid),'failed':len(failed)})
-            plan['control_metrics'].extend({'control_id':cid,'seconds':seconds/len(ids),'timing_basis':'shared_batch_average'} for cid in ids)
-            failures=failures+1 if failed and not valid else 0
-            save('running')
-            if failures>=3:
-                processed=set(reused+plan['ai_control_ids']+plan['failed_control_ids']+plan['unanswered_control_ids'])
-                remaining=[c['id'] for c in controls if c['id'] not in processed]
-                plan['warnings'].append({'control_ids':remaining,'code':'codex_failure_circuit_open','stage':'codex','step':step+len(batch)})
-                plan['skipped_control_ids']=remaining
-                break
-        plan['ai_control_ids']=list(dict.fromkeys(reused+plan['ai_control_ids']))
+                rows,batch_error,usage,seconds=assess_batch(provider,[cases[c['id']] for c in batch])
+                next_step=process_batch(batch,rows,batch_error,usage,seconds)
+                if failures>=3:
+                    processed=set(reused+plan['ai_control_ids']+plan['failed_control_ids']+plan['unanswered_control_ids'])
+                    remaining=[c['id'] for c in controls if c['id'] not in processed]
+                    plan['warnings'].append({'control_ids':remaining,'code':'codex_failure_circuit_open','stage':'codex','step':next_step})
+                    plan['skipped_control_ids']=remaining
+                    break
+        else:
+            batch_iter=iter(batches)
+            batches_exhausted=False
+            def top_up():
+                nonlocal batches_exhausted
+                if batches_exhausted or failures>=3:return
+                cap=min(workers,3-failures) if (not any_succeeded or failures>0) else workers
+                running_batches=sum(1 for tag in in_flight.values() if tag[0]=='batch')
+                while running_batches<cap and len(in_flight)<workers:
+                    next_batch=next(batch_iter,None)
+                    if next_batch is None:
+                        batches_exhausted=True
+                        break
+                    fut=executor.submit(copy_context().run,assess_batch,provider,[cases[c['id']] for c in next_batch])
+                    in_flight[fut]=('batch',next_batch)
+                    running_batches+=1
+            top_up()
+            while in_flight:
+                assessment_jobs.check_cancelled()
+                done,_=wait(in_flight,return_when=FIRST_COMPLETED)
+                circuit_step=None
+                for fut in done:
+                    tag=in_flight.pop(fut)
+                    if tag[0]=='batch':
+                        rows,batch_error,usage,seconds=fut.result()
+                        next_step=process_batch(tag[1],rows,batch_error,usage,seconds,pending_repairs=in_flight)
+                        if failures>=3 and circuit_step is None:
+                            circuit_step=next_step
+                    else:
+                        _,cid,step,fallback=tag
+                        repaired,rep_err,rep_usage=fut.result()
+                        finish_repair(cid,step,fallback,repaired,rep_err,rep_usage)
+                        save('running')
+                if failures>=3:
+                    for fut,tag in list(in_flight.items()):
+                        if tag[0]=='batch':
+                            fut.cancel()
+                            in_flight.pop(fut,None)
+                    for fut,tag in list(in_flight.items()):
+                        if tag[0]=='repair':
+                            _,cid,step,fallback=tag
+                            repaired,rep_err,rep_usage=fut.result()
+                            finish_repair(cid,step,fallback,repaired,rep_err,rep_usage)
+                            in_flight.pop(fut,None)
+                    processed=set(reused+plan['ai_control_ids']+plan['failed_control_ids']+plan['unanswered_control_ids'])
+                    remaining=[c['id'] for c in controls if c['id'] not in processed]
+                    plan['warnings'].append({'control_ids':remaining,'code':'codex_failure_circuit_open','stage':'codex','step':circuit_step})
+                    plan['skipped_control_ids']=remaining
+                    break
+                top_up()
+        plan['ai_control_ids']=sorted(dict.fromkeys(reused+plan['ai_control_ids']),key=lambda cid:order.get(cid,len(order)))
         with assessment_jobs.commit_guard():save('completed_with_warnings' if plan['warnings'] else 'completed')
     except assessment_jobs.AssessmentCancelled:
+        for fut in in_flight:fut.cancel()
         # Successfully validated rows are durable, but the run remains explicitly partial.
-        plan['ai_control_ids']=list(dict.fromkeys(reused+plan['ai_control_ids']))
+        plan['ai_control_ids']=sorted(dict.fromkeys(reused+plan['ai_control_ids']),key=lambda cid:order.get(cid,len(order)))
         save('cancelled');raise
     finally:
         if executor is not None:executor.shutdown(cancel_futures=True)

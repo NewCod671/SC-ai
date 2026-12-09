@@ -103,9 +103,9 @@ def test_saved_note_review_runs_again_even_with_a_completed_assessment(db, monke
                 if complete:
                     return {'coverage_topics':[{'topic':'Check owner','status':'covered',
                                                'quote':case['answer']['text'],'source_control_id':case['control_id'],
-                                               'missing_detail':''}]}
+                                               'missing_detail':'', 'decision_blocked': 'none'}]}
                 return {'coverage_topics':[{'topic':'Draft detail','status':'missing',
-                                           'missing_detail':'The note does not identify who performs the check.'}]}
+                                           'missing_detail':'The note does not identify who performs the check.', 'decision_blocked': 'conformity'}]}
             return super().assess_control(case)
 
     monkeypatch.setattr(codex_provider,'CodexProvider',Provider)
@@ -432,3 +432,51 @@ def test_unverified_legacy_results_are_stale_and_not_reused(db,monkeypatch):
     assert agent_mode.run_json(db,db.get(Assessment,a['id']),old)['stale']
     second=main.run_assessment(a['id'],RunInput(authorize_external=True),db)
     assert len(calls)==2 and not second['analysis_plan']['reused_control_ids']
+
+
+def test_batch_workers_accepts_up_to_eight_and_rejects_invalid(monkeypatch):
+    monkeypatch.setenv('CODEX_BATCH_WORKERS','5')
+    assert agent_mode.batch_workers()==5
+    monkeypatch.setenv('CODEX_BATCH_WORKERS','8')
+    assert agent_mode.batch_workers()==8
+    for bad in ('0','9','abc'):
+        monkeypatch.setenv('CODEX_BATCH_WORKERS',bad)
+        with pytest.raises(HTTPException) as err:
+            agent_mode.batch_workers()
+        assert err.value.status_code==503
+
+
+def test_codex_sliding_window_starts_next_batch_before_slow_worker_finishes(db,monkeypatch):
+    from threading import Event
+
+    s,a,_=fixture(db,monkeypatch)
+    controls=deepcopy(s.controls)
+    extra=dict(controls[0],id='SC-C')
+    controls.append(extra)
+    s.controls=controls;db.commit()
+    answers={c['id']:{'status':'unanswered','text':'Implemented practice'} for c in controls}
+    main.save_answers(a['id'],ReplaceAnswers(expected_version=2,answers=answers),db)
+    Original,_=batch_provider(monkeypatch)
+    ids=[c['id'] for c in controls]
+    batch3_started=Event()
+    batch2_started=Event()
+
+    class Sliding(Original):
+        def assess_controls(self,cases):
+            cid=cases[0]['control_id']
+            if cid==ids[0]:
+                assert batch3_started.wait(timeout=5)
+            elif cid==ids[1]:
+                batch2_started.set()
+            elif cid==ids[2]:
+                assert batch2_started.is_set()
+                batch3_started.set()
+            return super().assess_controls(cases)
+
+    monkeypatch.setattr(codex_provider,'CodexProvider',Sliding)
+    monkeypatch.setenv('CODEX_BATCH_SIZE','1')
+    monkeypatch.setenv('CODEX_BATCH_WORKERS','2')
+    main.set_processing_mode(a['id'],ProcessingModeInput(mode='codex',expected_version=3),db)
+    result=main.run_assessment(a['id'],RunInput(authorize_external=True),db)
+    assert result['analysis_plan']['ai_control_ids']==ids
+    assert result['usage']['requests']==3

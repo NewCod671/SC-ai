@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, Download, FileUp, LoaderCircle, Play, Save, Search, ShieldCheck, Square, Upload } from "lucide-react";
 import "./compliance-assessment.css";
 import ClauseReview from "./ClauseReview.jsx";
@@ -37,6 +37,7 @@ export default function ComplianceAssessment({ projects = [] }) {
   const [file, setFile] = useState(null);
   const [standardName, setStandardName] = useState("");
   const [standardVersion, setStandardVersion] = useState("");
+  const importInputRef = useRef(null);
 
   const project = availableProjects.find(item => item.id === projectId);
   const endpoint = `/api/compliance/projects/${encodeURIComponent(projectId)}`;
@@ -154,6 +155,23 @@ export default function ComplianceAssessment({ projects = [] }) {
       setNotice("Excel exported with saved answers. Current assessment findings are included when available.");
     }catch(error){setError(error.message);}finally{setBusy(false);}
   }
+  async function importWorkbook(event) {
+    const selectedFile = event.target.files?.[0];
+    event.target.value = "";
+    if (!selectedFile || !assessment) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const result = await api(`${endpoint}/assessment/${assessment.id}/import`, {
+        method: "POST",
+        body: await selectedFile.arrayBuffer(),
+        headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }
+      });
+      setAssessment(result);
+      setDraft(toAuditNotes(result.answers || {}));
+      setNotice(`Excel answers imported (Version ${result.current_version}). Run Assess notes to refresh findings.`);
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  }
   const run = assessmentRun && !assessmentRun.stale && assessmentRun.revision === assessment?.current_version ? assessmentRun : null;
   const plan = run?.analysis_plan;
   const failedControls = plan?.failed_control_ids || [];
@@ -181,7 +199,7 @@ export default function ComplianceAssessment({ projects = [] }) {
       </>}
     </section>
     {assessment && <>
-      <section className="panel"><div className="panel-heading"><div><h3>{assessment.name}</h3><p>{assessment.controls?.length || 0} controls · Version {assessment.current_version} · {assessment.context?.company}</p></div><div className="audit-actions"><button className="secondary-button" onClick={saveAnswers} disabled={busy}><Save size={15}/>Save</button><label className="audit-field">AI mode<select value={processingMode} disabled={busy} onChange={e=>setProcessingMode(e.target.value)}><option value="colab">Colab / configured provider</option><option value="codex">Codex CLI</option></select></label><button className="primary-button" onClick={() => runAssessment()} disabled={busy}><Play size={15}/>Assess notes</button><button type="button" className="secondary-button" onClick={() => runAssessment(true)} disabled={busy}>Recheck all</button>{progress && <button className="secondary-button" onClick={stopAssessment}><Square size={14}/>Stop</button>}<button className="secondary-button" disabled={busy} onClick={() => setPreviewOpen(true)}>View Excel</button><button className="secondary-button" disabled={busy} onClick={exportWorkbook}><Download size={15}/>Export Excel</button></div></div>
+      <section className="panel"><div className="panel-heading"><div><h3>{assessment.name}</h3><p>{assessment.controls?.length || 0} controls · Version {assessment.current_version} · {assessment.context?.company}</p></div><div className="audit-actions"><button className="secondary-button" onClick={saveAnswers} disabled={busy}><Save size={15}/>Save</button><label className="audit-field">AI mode<select value={processingMode} disabled={busy} onChange={e=>setProcessingMode(e.target.value)}><option value="colab">Colab / configured provider</option><option value="codex">Codex CLI</option></select></label><button className="primary-button" onClick={() => runAssessment()} disabled={busy}><Play size={15}/>Assess notes</button><button type="button" className="secondary-button" onClick={() => runAssessment(true)} disabled={busy}>Recheck all</button>{progress && <button className="secondary-button" onClick={stopAssessment}><Square size={14}/>Stop</button>}<button className="secondary-button" disabled={busy} onClick={() => setPreviewOpen(true)}>View Excel</button><input ref={importInputRef} type="file" accept=".xlsx" style={{ display: "none" }} onChange={importWorkbook}/><button type="button" className="secondary-button" disabled={busy} onClick={() => importInputRef.current?.click()}><Upload size={15}/>Import Excel</button><button className="secondary-button" disabled={busy} onClick={exportWorkbook}><Download size={15}/>Export Excel</button></div></div>
 
         {progress && <p role="status">Assessing {progress.completed || 0}/{progress.total || assessment.controls?.length || 0} · {progress.phase || progress.status}</p>}
         {assessmentRun && !run && <div className="notice" role="status"><div><b>Assessment results are out of date</b><p>The last run used revision {assessmentRun.revision}. Assess notes to refresh the findings and reuse eligible results.</p></div><button type="button" className="secondary-button" onClick={() => runAssessment()} disabled={busy}>Reassess changed controls</button></div>}

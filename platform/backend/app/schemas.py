@@ -157,6 +157,7 @@ class NoteCoverageTopic(Strict):
     quote: str
     source_control_id: str
     missing_detail: str
+    decision_blocked: Literal['none', 'applicability', 'conformity', 'severity']
 
 class NoteCoverageResult(Strict):
     summary: str

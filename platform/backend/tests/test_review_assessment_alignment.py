@@ -90,7 +90,7 @@ def test_pci_dss_standard_never_receives_iso27001_knowledge_examples_or_clause_r
                     'status': 'covered',
                     'quote': answers['4.1']['text'],
                     'source_control_id': '4.1',
-                    'missing_detail': '',
+                    'missing_detail': '', 'decision_blocked': 'none',
                 }],
             }), encoding='utf-8')
             stdout.write((json.dumps({'type': 'turn.completed', 'usage': {'input_tokens': 10, 'output_tokens': 5}}) + '\n').encode())
@@ -213,7 +213,7 @@ def test_pci_dss_standard_never_receives_iso27001_knowledge_examples_or_clause_r
             'interpreted_answer': '',
             'rationale': 'TLS 1.3 recorded.',
             'recommendation': json.dumps([
-                {'topic': 'Cryptography', 'status': 'covered', 'quote': answers['4.1']['text'], 'source_control_id': '4.1', 'missing_detail': ''}
+                {'topic': 'Cryptography', 'status': 'covered', 'quote': answers['4.1']['text'], 'source_control_id': '4.1', 'missing_detail': '', 'decision_blocked': 'none'}
             ]),
             'evidence_ids': [],
             'audit': {'category': 'needs_review', 'reason': 'Interview coverage only', 'requirement_gap': '', 'system_impact': 'unknown'},
@@ -269,7 +269,7 @@ def test_iso27001_review_note_and_codex_assessment_share_exact_inputs_and_clause
                             'status': 'covered',
                             'quote': case['answer']['text'],
                             'source_control_id': 'A.5.19',
-                            'missing_detail': '',
+                            'missing_detail': '', 'decision_blocked': 'none',
                         }
                     ],
                 }
@@ -307,11 +307,64 @@ def test_iso27001_review_note_and_codex_assessment_share_exact_inputs_and_clause
     assert rev_case['control']['standard_guidance'] == ass_case['control']['standard_guidance']
     assert 'A.5.20' in rev_case['control']['standard_guidance']
     assert rev_case['standard'] == ass_case['standard']
+    assert rev_case['control'].get('grading_examples') == ass_case['control'].get('grading_examples')
+    assert assessment_policy.GRADE_READINESS_TEST in rev_case['note_review_instruction']
     assert 'departments' not in rev_case['context']
     assert 'departments' not in ass_case['context']
 
 
-def test_review_note_downgrades_cross_clause_covered_to_partial_for_assessment_consistency(db, monkeypatch):
+def test_shared_readiness_contract_is_in_both_independent_prompts():
+    from app import note_review_skill
+    test = assessment_policy.GRADE_READINESS_TEST
+    assert test in assessment_policy.NOTE_READINESS_RULE
+    assert test in assessment_policy.ASSESS_READINESS_RULE
+    assert test in assessment_policy.REVIEW_PROCEDURE
+    assert 'set the mandatory boundary' in assessment_policy.MATERIAL_FACT_RULES
+    assert 'set the mandatory boundary' in note_review_skill.load_note_review_skill()['instructions']
+    # The agents stay separate: the reviewer never grades, the assessor never reports topics.
+    assert assessment_policy.NOTE_READINESS_RULE != assessment_policy.ASSESS_READINESS_RULE
+    source = Path(codex_provider.__file__).read_text(encoding='utf-8')
+    assert 'assessment_policy.ASSESS_READINESS_RULE' in source
+    assert 'sets the mandatory boundary' in source
+
+
+def test_review_gap_that_blocks_no_grade_decision_does_not_require_review(db, monkeypatch):
+    controls = [{'id': 'A.5.19', 'requirement': '5.19 Information security in supplier relationships', 'department': 'IT', 'row': 2}]
+    s = _create_standard(db, name='ISO/IEC 27001:2022', version='SC-V1', controls=controls)
+    a = _create_assessment(db, s.id)
+    note = 'Annual supplier review: 12 of 13 current, one vendor 2 weeks late, access restricted and alerts active.'
+    a = main.save_answers(a['id'], ReplaceAnswers(expected_version=a['current_version'],
+        answers={'A.5.19': {'status': 'unanswered', 'text': note}}), db)
+    monkeypatch.setattr(codex_provider, 'health', lambda: {'available': True, 'version': 'synthetic-cli', 'code': 'ready'})
+    blocked = {'value': 'none'}
+
+    class ReviewCodex:
+        name = 'codex:synthetic'
+
+        def __init__(self, bundle=None):
+            self.usage_calls = []
+
+        def assess_control(self, case):
+            return {'rationale': 'Supplier reviews recorded.', 'coverage_topics': [
+                {'topic': 'Supplier reviews', 'status': 'covered', 'quote': note, 'source_control_id': 'A.5.19',
+                 'missing_detail': '', 'decision_blocked': 'none'},
+                {'topic': 'Reviewer name', 'status': 'missing', 'quote': '', 'source_control_id': '',
+                 'missing_detail': 'Name of the reviewer.', 'decision_blocked': blocked['value']}]}
+
+    monkeypatch.setattr(codex_provider, 'CodexProvider', ReviewCodex)
+    body = NoteReviewInput(expected_version=a['current_version'], control_id='A.5.19', text=note,
+                           processing_mode='codex', authorize_external=True)
+    resp = main.review_clause_note(a['id'], body, db)
+    assert resp['requires_review'] is False
+    assert resp['missing_details'] == ''
+    assert resp['question_coverage'][1]['status'] == 'optional'
+    blocked['value'] = 'severity'
+    resp = main.review_clause_note(a['id'], body, db)
+    assert resp['requires_review'] is True
+    assert resp['question_coverage'][1]['decision_blocked'] == 'severity'
+
+
+def test_review_note_credits_verified_related_fact_available_for_assessment(db, monkeypatch):
     controls = [
         {'id': 'A.5.19', 'requirement': '5.19 Information security in supplier relationships', 'department': 'IT', 'row': 2},
         {'id': 'A.5.20', 'requirement': '5.20 Addressing information security within supplier agreements', 'department': 'IT', 'row': 3},
@@ -346,14 +399,14 @@ def test_review_note_downgrades_cross_clause_covered_to_partial_for_assessment_c
                         'status': 'covered',
                         'quote': 'Pre-contract supplier security questionnaire collected.',
                         'source_control_id': 'A.5.19',
-                        'missing_detail': '',
+                        'missing_detail': '', 'decision_blocked': 'none',
                     },
                     {
                         'topic': 'Ongoing supplier review',
                         'status': 'covered',
                         'quote': 'Annual supplier review scheduled and monitored by Procurement for all vendors.',
                         'source_control_id': 'A.5.20',
-                        'missing_detail': '',
+                        'missing_detail': '', 'decision_blocked': 'none',
                     },
                 ],
             }
@@ -367,11 +420,16 @@ def test_review_note_downgrades_cross_clause_covered_to_partial_for_assessment_c
     topics = resp['question_coverage']
     assert topics[0]['status'] == 'covered'
     assert topics[0]['source_control_id'] == 'A.5.19'
-    assert topics[1]['status'] == 'partial'
+    assert topics[1]['status'] == 'covered'
     assert topics[1]['source_control_id'] == 'A.5.20'
     assert topics[1]['quote'] == 'Annual supplier review scheduled and monitored by Procurement for all vendors.'
-    assert 'A.5.20' in topics[1]['missing_detail']
-    assert resp['requires_review'] is True
+    assert topics[1]['missing_detail'] == ''
+    assert resp['requires_review'] is False
+    inputs = {'answers': a['answers'], 'context': {}, 'questions': []}
+    case = agent_mode.make_case(inputs, controls[0], [])
+    assert case['control']['related_saved_notes'] == [
+        {'control_id': topics[1]['source_control_id'], 'text': topics[1]['quote']}
+    ]
 
 
 def test_codex_agent_mode_repairs_classification_field_conflict_once(db, monkeypatch):
@@ -512,3 +570,27 @@ def test_audit_normalize_downgrades_conflicting_met_status_to_needs_review():
     kept = audit_classification.normalize(deepcopy(uncertain_gap), answer_based=True)
     assert kept['status'] == 'partial'
     assert kept['audit']['category'] == 'needs_review'
+
+def test_related_note_edit_invalidates_reused_grade_and_reaches_gateway_batch():
+    from app import assessment_batches, incremental
+
+    control = {'id': 'A.5.19', 'requirement': 'Supplier security risk'}
+    answers = {
+        'A.5.19': {'text': 'Procurement tracks supplier reviews.'},
+        'A.5.20': {'text': 'Supplier review overdue for one vendor.'},
+    }
+
+    def assessment_input():
+        related = assessment_policy.related_notes(control, answers['A.5.19']['text'], answers)
+        return {'controls': [{**control, 'related_saved_notes': related}], 'answers': answers,
+                'assessment_basis': assessment_policy.SC_ANSWERS}
+
+    before = assessment_input()
+    first_hashes = incremental.fingerprints(before, 'test')
+    answers['A.5.20']['text'] = 'Supplier reviews current for all vendors.'
+    after = assessment_input()
+    assert incremental.fingerprints(after, 'test') != first_hashes
+    batch = assessment_batches.compact_batch(after, after['controls'])
+    assert batch['controls'][0]['related_saved_notes'] == [
+        {'control_id': 'A.5.20', 'text': answers['A.5.20']['text']}
+    ]

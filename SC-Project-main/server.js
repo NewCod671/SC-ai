@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes, createHash } from "node:crypto";
 import fs from "node:fs";
-import { buildChecklistAuditReport } from "./server/audit-report.js";
+import { buildChecklistAuditReport, buildIAClose } from "./server/audit-report.js";
 import {
   createProjectDocumentMarkdown,
   exportMarkdownProjectDocument,
@@ -778,7 +778,7 @@ app.patch("/api/audit/findings/:findingId", requireAuth, requireWorkflowPage("Au
   const updated = db.prepare("SELECT id,control_ref,classification,department,title,evidence,evidence_source,impact,recommendation,owner,due_date,status,created_by,updated_by,created_at,updated_at FROM audit_findings WHERE id=?").get(findingId);
   res.json({ finding: updated });
 });
-async function generateChecklistAuditReport(req, res) {
+async function generateChecklistAuditReport(req, res, isIAClose) {
   const project = req.auditProject;
   const link = db.prepare("SELECT assessment_id FROM project_assessments WHERE project_id=?").get(project.id);
   if (!link) return res.status(409).json({error:"Create an Audit Checklist for this project before generating its report."});
@@ -810,9 +810,12 @@ async function generateChecklistAuditReport(req, res) {
       ORDER BY CASE review_status WHEN 'Issued' THEN 0 ELSE 1 END, id DESC LIMIT 1`).get(project.id, type);
     return [planning, imported].filter(Boolean).map(doc => ({ ...doc, type }));
   });
-  const {title, content} = buildChecklistAuditReport(project, assessment, runs, sourceDocuments);
+  const buildReport = isIAClose ? buildIAClose : buildChecklistAuditReport;
+  const {title, content} = buildReport(project, assessment, runs, sourceDocuments);
+  const documentType = isIAClose ? "close_summary" : "audit_report";
+  const model = isIAClose ? "iaclose-template" : "checklist-template";
   const saved = db.prepare("INSERT INTO audit_documents (project_id,document_type,title,content_markdown,model,created_by) VALUES (?,?,?,?,?,?)")
-    .run(project.id,"audit_report",title,content,"checklist-template",req.user.id);
+    .run(project.id,documentType,title,content,model,req.user.id);
   logAction(req.user.id,"GENERATE_AUDIT_DOCUMENT","audit_document",String(saved.lastInsertRowid));
   const document = db.prepare("SELECT id,document_type,title,content_markdown,model,review_status,created_by,reviewed_by,reviewed_at,created_at FROM audit_documents WHERE id=?")
     .get(saved.lastInsertRowid);
@@ -822,8 +825,8 @@ async function generateChecklistAuditReport(req, res) {
 
 app.post("/api/audit/projects/:projectId/documents", requireAuth, requireWorkflowPage("Audit Report"), requireAuditProject, auditDraftLimiter, async (req, res) => {
   const documentType = cleanAuditField(req.body.documentType, 40);
-  if (!new Set(["audit_report", "close_summary", "car_register"]).has(documentType)) return res.status(400).json({ error: "Choose an available audit document type." });
-  if (documentType === "audit_report") return generateChecklistAuditReport(req, res);
+  if (!new Set(["audit_report", "iaclose", "close_summary", "car_register"]).has(documentType)) return res.status(400).json({ error: "Choose an available audit document type." });
+  if (documentType === "audit_report" || documentType === "iaclose") return generateChecklistAuditReport(req, res, documentType === "iaclose");
   if (req.body.confirmAiProcessing !== true) return res.status(400).json({ error: "Confirm that this project data is approved for processing by the configured AI provider." });
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) return res.status(503).json({ error: "AI is not configured yet. Add OPENAI_API_KEY to the server-side .env file, then restart SC Control Center." });
@@ -892,6 +895,22 @@ app.patch("/api/audit/documents/:documentId", requireAuth, requireWorkflowPage("
   const updated = db.prepare("SELECT id,document_type,title,content_markdown,model,review_status,created_by,reviewed_by,reviewed_at,created_at FROM audit_documents WHERE id=?").get(documentId);
   res.json({document:updated});
 });
+app.put("/api/audit/documents/:documentId", requireAuth, requireWorkflowPage("Audit Report"), (req, res) => {
+  const documentId = Number(req.params.documentId);
+  if (!Number.isSafeInteger(documentId) || documentId < 1) return res.status(400).json({error:"Invalid document ID."});
+  const document = db.prepare("SELECT id,project_id,title,review_status FROM audit_documents WHERE id=?").get(documentId);
+  if (!document) return res.status(404).json({error:"Generated document not found."});
+  if (!canAccessProject(req.user,document.project_id)) return res.status(403).json({error:"You do not have access to this project."});
+  if (document.review_status === "Issued") return res.status(409).json({error:"Issued documents cannot be edited."});
+  const contentMarkdown = typeof req.body?.contentMarkdown === "string" ? req.body.contentMarkdown.trim() : "";
+  if (!contentMarkdown || contentMarkdown.length > 200000) return res.status(400).json({error:"Document content must be between 1 and 200,000 characters."});
+  const rawTitle = typeof req.body?.title === "string" ? cleanAuditField(req.body.title, 200) : "";
+  const title = rawTitle || document.title;
+  db.prepare("UPDATE audit_documents SET title=?,content_markdown=? WHERE id=?").run(title,contentMarkdown,documentId);
+  logAction(req.user.id,"EDIT_AUDIT_DOCUMENT","audit_document",String(documentId));
+  const updated = db.prepare("SELECT id,document_type,title,content_markdown,model,review_status,created_by,reviewed_by,reviewed_at,created_at FROM audit_documents WHERE id=?").get(documentId);
+  res.json({document:updated});
+});
 const auditExportFormats = {audit_report:"docx",close_summary:"pptx",car_register:"xlsx"};
 app.get("/api/audit/documents/:documentId/export/:format", requireAuth, requireWorkflowPage("Audit Report"), async (req,res) => {
   const id=Number(req.params.documentId);if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:"Invalid document ID."});
@@ -901,9 +920,11 @@ app.get("/api/audit/documents/:documentId/export/:format", requireAuth, requireW
   const format=cleanAuditField(req.params.format,10).toLowerCase();if(auditExportFormats[document.document_type]!==format)return res.status(400).json({error:`Export this draft as ${(auditExportFormats[document.document_type]||"").toUpperCase()}.`});
   try{
     const exportProject = document.model === "checklist-template" ? {id:project.id,name:project.name} : project;
-    const output=await exportMarkdownProjectDocument(document.content_markdown,document.title,exportProject,format);
+    const isIAClose = document.model === "iaclose-template";
+    const output=await exportMarkdownProjectDocument(document.content_markdown,document.title,exportProject,format,{ fullPresentation: isIAClose });
+    const filenameType = isIAClose ? "IACLOSE" : document.document_type;
     logAction(req.user.id,"EXPORT_AUDIT_DOCUMENT","audit_document",String(id));
-    res.setHeader("Cache-Control","private, no-store");res.setHeader("Content-Type",output.mimeType);res.setHeader("X-Content-Type-Options","nosniff");res.setHeader("Content-Disposition",`attachment; filename="${safeDownloadName(`${project.id}-${document.document_type}-${document.id}`)}.${output.extension}"`);res.end(output.buffer);
+    res.setHeader("Cache-Control","private, no-store");res.setHeader("Content-Type",output.mimeType);res.setHeader("X-Content-Type-Options","nosniff");res.setHeader("Content-Disposition",`attachment; filename="${safeDownloadName(`${project.id}-${filenameType}-${document.id}`)}.${output.extension}"`);res.end(output.buffer);
   }catch{return res.status(500).json({error:"Could not create the requested Office document."});}
 });
 
@@ -1839,6 +1860,22 @@ function assessmentJobPath(req, action = "") {
 app.get("/api/compliance/projects/:projectId/jobs/:jobId",requireAuth,requireCompliancePage,requireComplianceProject,linkedAssessment,(req,res)=>callComplianceApi(req,res,assessmentJobPath(req)));
 app.post("/api/compliance/projects/:projectId/jobs/:jobId/cancel",requireAuth,requireCompliancePage,requireComplianceProject,linkedAssessment,(req,res)=>callComplianceApi(req,res,assessmentJobPath(req,"/cancel")));
 app.get("/api/compliance/projects/:projectId/assessment/:assessmentId/export",requireAuth,requireCompliancePage,requireComplianceProject,linkedAssessment,(req,res)=>callComplianceApi(req,res,`/api/assessments/${encodeURIComponent(req.linkedAssessmentId)}/export`));
+app.post("/api/compliance/projects/:projectId/assessment/:assessmentId/import", requireAuth, requireCompliancePage, requireComplianceProject, linkedAssessment, express.raw({ type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", limit: "10mb" }), async (req,res) => {
+  if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: "Provide an exported XLSX checklist." });
+  const base = (process.env.COMPLIANCE_API_URL || "http://127.0.0.1:8001").replace(/\/+$/, "");
+  const form = new FormData();
+  form.append("file", new Blob([req.body], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "assessment.xlsx");
+  const headers = {};
+  if (process.env.COMPLIANCE_API_KEY) headers.Authorization = `Bearer ${process.env.COMPLIANCE_API_KEY}`;
+  try {
+    const upstream = await fetch(`${base}/api/assessments/${encodeURIComponent(req.linkedAssessmentId)}/import`, { method: "POST", headers, body: form, signal: AbortSignal.timeout(120000) });
+    if (upstream.ok) logAction(req.user.id, "IMPORT_EXCEL", "compliance_assessment", req.linkedAssessmentId);
+    res.status(upstream.status).type(upstream.headers.get("content-type") || "application/json").send(Buffer.from(await upstream.arrayBuffer()));
+  } catch (error) {
+    console.error("Assessment Excel import failed:", error?.name || "Error");
+    res.status(error?.name === "TimeoutError" ? 504 : 502).json({ error: error?.name === "TimeoutError" ? "Excel import timed out." : "The compliance service is unavailable." });
+  }
+});
 app.post("/api/projects", requireAuth, (req, res) => {
   if (!userHasPermission(req.user,"projects:create")) return res.status(403).json({error:"Your role is not allowed to create projects."});
   if (!userHasPermission(req.user,"page:Projects")) return res.status(403).json({error:"You do not have permission to create projects."});

@@ -48,8 +48,8 @@ def test_note_review_skill_loads_and_covers_beyond_excel():
     assert skill['name'] == 'note-reviewer'
     assert 'standard_knowledge' in skill['instructions']
     assert 'control.standard_guidance' in skill['instructions']
-    assert 'never mark a topic `covered` solely from `related_saved_notes`' in skill['instructions']
-    assert 'scope/extent' in skill['instructions']
+    assert 'Credit relevant facts in related_saved_notes' in skill['instructions']
+    assert 'recorded scope' in skill['instructions']
     assert 'Do not judge conformity, severity, C, OFI, NC-Minor, or NC-Major' in skill['instructions']
 
 
@@ -66,14 +66,14 @@ def test_review_note_colab_mode_attaches_iso_knowledge_and_bypasses_lines_v1(db,
             'status': 'partial',
             'quote': 'Scope covers managed cloud hosting at Bangkok office.',
             'source_control_id': '4.3',
-            'missing_detail': 'External/internal issues, interested party requirements, and third-party interfaces are not recorded.',
+            'missing_detail': 'External/internal issues, interested party requirements, and third-party interfaces are not recorded.', 'decision_blocked': 'conformity',
         },
         {
             'topic': 'Documented scope availability',
             'status': 'missing',
             'quote': '',
             'source_control_id': '',
-            'missing_detail': 'Whether the ISMS scope is maintained as documented information is not recorded.',
+            'missing_detail': 'Whether the ISMS scope is maintained as documented information is not recorded.', 'decision_blocked': 'conformity',
         },
     ]
     fake_gateway['text'] = json.dumps([
@@ -159,14 +159,14 @@ def test_review_note_codex_mode_mounts_only_note_reviewer_and_attaches_iso_knowl
                         'status': 'covered',
                         'quote': 'Scope covers managed cloud hosting at Bangkok office.',
                         'source_control_id': '4.3',
-                        'missing_detail': '',
+                        'missing_detail': '', 'decision_blocked': 'none',
                     },
                     {
                         'topic': 'External and internal interfaces and dependencies',
                         'status': 'missing',
                         'quote': '',
                         'source_control_id': '',
-                        'missing_detail': 'Interfaces and outsourced dependencies are not recorded.',
+                        'missing_detail': 'Interfaces and outsourced dependencies are not recorded.', 'decision_blocked': 'conformity',
                     },
                 ],
             }), encoding='utf-8')
@@ -327,8 +327,8 @@ def test_codex_run_attaches_iso27001_knowledge_and_invalidates_prior_runs_withou
 
 def test_codex_skill_bundle_and_compaction_preserve_single_style_block():
     bundle = codex_provider.skill_bundle()
-    assert bundle['iso27001-auditor']['version'] == '1.15.0'
-    assert bundle['finding-classifier']['version'] == '1.18.0'
+    assert bundle['iso27001-auditor']['version'] == '1.16.0'
+    assert bundle['finding-classifier']['version'] == '1.20.0'
     assert 'ISO/IEC 27001:2022' in bundle['iso27001-auditor']['instructions']
     assert 'ISO/IEC 27002' in bundle['finding-classifier']['instructions']
     spec = template_skill('sc-iso27001-audit-review', SimpleNamespace(
@@ -355,14 +355,14 @@ def test_review_note_ollama_mode_omits_grading_rules_and_attaches_iso_knowledge(
             'status': 'covered',
             'quote': 'Scope covers managed cloud hosting.',
             'source_control_id': '4.3',
-            'missing_detail': '',
+            'missing_detail': '', 'decision_blocked': 'none',
         },
         {
             'topic': 'Interfaces and dependencies',
             'status': 'missing',
             'quote': '',
             'source_control_id': '',
-            'missing_detail': 'Third-party interfaces are not recorded.',
+            'missing_detail': 'Third-party interfaces are not recorded.', 'decision_blocked': 'conformity',
         },
     ]
     ollama_finding = {

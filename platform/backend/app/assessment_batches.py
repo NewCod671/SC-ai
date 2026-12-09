@@ -21,7 +21,7 @@ def compact_batch(payload, controls):
     from . import assessment_policy
     payload=assessment_policy.prepare(payload)
     ids = {c['id'] for c in controls}
-    batch = {'controls': [{k: c[k] for k in ('id', 'requirement', 'department', 'assessment_questions', 'grading_examples', 'standard_guidance') if k in c} for c in controls],
+    batch = {'controls': [{k: c[k] for k in ('id', 'requirement', 'department', 'assessment_questions', 'grading_examples', 'standard_guidance', 'related_saved_notes') if k in c} for c in controls],
              'context': payload.get('context', {}),
              'answers': {c['id']: payload['answers'][c['id']] for c in controls},
              'evidence': [{k: e[k] for k in ('id', 'control_id', 'filename', 'text') if k in e}

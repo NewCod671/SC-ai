@@ -328,6 +328,19 @@ def export(template, mapping, controls, answers, manifest, results=None, questio
             z.writestr(name, content)
     return out.getvalue()
 
+def read_manifest(data):
+    """Read embedded assessment manifest from an exported workbook, if present."""
+    wb = None
+    try:
+        wb = read(data)
+        parsed = json.loads(wb[META]['A1'].value)
+        return parsed if isinstance(parsed, dict) else None
+    except Exception:
+        return None
+    finally:
+        if wb is not None:
+            wb.close()
+
 def import_answers(data, mapping, controls, manifest, original_answers=None, department_overrides=None, expected_export=None):
     wb = read(data)
     if mapping.get("export_profile") == "sc-original-v1" and "Clause 4-10" in wb.sheetnames:
