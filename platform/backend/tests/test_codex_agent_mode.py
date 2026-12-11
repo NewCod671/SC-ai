@@ -48,7 +48,7 @@ def finding(case,category='comply'):
 
 def test_default_colab_and_mode_switch_preserve_all_answers_and_exports(db,monkeypatch):
     s,a,calls=fixture(db,monkeypatch)
-    assert main.get_assessment(a['id'],db)['processing_mode']=='colab'
+    assert main.get_assessment(a['id'],db)['processing_mode']=='standard'
     original=deepcopy(main.get_assessment(a['id'],db)['answers'])
     production=main.run_assessment(a['id'],RunInput(),db)
     workbook=main.assessment_workbook(a['id'],db)[1]
@@ -63,7 +63,7 @@ def test_default_colab_and_mode_switch_preserve_all_answers_and_exports(db,monke
     assert db.scalar(select(func.count()).select_from(AgentRun))==1
     assert main.get_assessment(a['id'],db)['answers']==original
     assert [r['id'] for r in main.runs(a['id'],db)]==[experimental['id']]
-    main.set_processing_mode(a['id'],ProcessingModeInput(mode='colab',expected_version=2),db)
+    main.set_processing_mode(a['id'],ProcessingModeInput(mode='standard',expected_version=2),db)
     assert [r['id'] for r in main.runs(a['id'],db)]==[production['id']]
 
 

@@ -56,7 +56,13 @@ test('mapping bridge requires sign-in and the linked assessment, forwards creden
   assert.equal(login.status, 200);
   const cookie = login.headers.get('set-cookie').split(';')[0];
   const post = (route, body, signedIn = true) => fetch(base + route, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(signedIn ? { Cookie: cookie } : {}) }, body: JSON.stringify(body) });
-  const projectResponse = await post('/api/projects', { name: 'Mapping test', client: 'Synthetic client' });
+  const projectResponse = await post('/api/projects', {
+    customerName: 'Synthetic client',
+    projectCode: 'MAP-TEST-1',
+    serviceName: 'ISO/IEC 27001:2022 Implement and Certification',
+    organizationType: 'private',
+    scopeOfWork: 'Mapping test scope'
+  });
   assert.equal(projectResponse.status, 201);
   const { project } = await projectResponse.json();
   const route = `/api/compliance/projects/${project.id}/assessment`;

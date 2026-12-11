@@ -75,7 +75,7 @@ try:
                (aid, name, source['standard_id'], json.dumps(context), source['questions']))
     db.execute('INSERT INTO revisions(id,assessment_id,version,answers,source,created_at) VALUES(?,?,1,?,?,?)',
                (str(uuid4()), aid, json.dumps(answers), 'short_note_test', datetime.now(timezone.utc).isoformat()))
-    db.execute('INSERT INTO assessment_ai_settings(assessment_id,mode) VALUES(?,?)', (aid, 'colab'))
+    db.execute('INSERT INTO assessment_ai_settings(assessment_id,mode) VALUES(?,?)', (aid, 'standard'))
     admin = db.execute("SELECT id,username FROM web.users WHERE role='admin' ORDER BY id LIMIT 1").fetchone()
     db.execute('''INSERT INTO web.projects(id,name,client,owner,initials,stage,progress,manload_locked,due,status,tone,created_by)
         VALUES(?,?,?,?,?,'Audit Checklist',0,1,'Not set','In Progress','mint',?)''',

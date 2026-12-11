@@ -101,7 +101,7 @@ class SkillVersionInput(Strict):
 
 class RunInput(Strict):
     expected_version: int | None = Field(default=None, ge=1)
-    processing_mode: Literal['colab','codex'] | None = None
+    processing_mode: Literal['standard','codex'] | None = None
     authorize_external: bool = False
     job_id: str | None = Field(default=None, max_length=36)
     skill_id: str | None = None
@@ -167,7 +167,7 @@ class NoteReviewInput(Strict):
     expected_version: int = Field(ge=1)
     control_id: str = Field(min_length=1, max_length=200)
     text: str = Field(min_length=1, max_length=20000)
-    processing_mode: Literal['colab','codex'] = 'colab'
+    processing_mode: Literal['standard','codex'] = 'standard'
     authorize_external: bool = False
 
 
@@ -216,11 +216,11 @@ class MapAnswersResult(Strict):
 
 class ProcessingModeInput(Strict):
     expected_version: int = Field(ge=1)
-    mode: Literal['colab','codex']
+    mode: Literal['standard','codex']
 
 class FeedbackInput(Strict):
     run_id: str
-    run_mode: Literal['colab','codex']
+    run_mode: Literal['standard','codex']
     control_id: str
     category: Literal['comply','ofi','nc_minor','nc_major','needs_review','not_applicable']
     explanation: str = Field(min_length=1,max_length=4000)

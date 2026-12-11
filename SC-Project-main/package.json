@@ -6,10 +6,13 @@
   "scripts": {
     "dev": "node server.js",
     "build": "vite build",
+    "test": "node --test tests/*.test.mjs",
     "preview": "NODE_ENV=production node server.js",
     "start": "NODE_ENV=production node server.js"
   },
   "dependencies": {
+    "@napi-rs/canvas": "0.1.80",
+    "@xmldom/xmldom": "0.8.15",
     "bcryptjs": "^3.0.3",
     "docx": "^9.15.0",
     "exceljs": "^4.4.0",

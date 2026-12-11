@@ -1,13 +1,28 @@
 import { toAuditNotes } from "./clause-answers.mjs";
-import React, { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { applyMarkdownKeyEdit, renderMarkdownToSafeHtml } from "./markdown-note.mjs";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Download, FileText, Paperclip, Search, Trash2 } from "lucide-react";
 
-export default function ClauseReview({ controls, draft, busy, run, runIsCurrent, revision, processingMode, savedAnswers, onAnswer, onReviewNote }) {
+function formatBytes(bytes) {
+  const size = Number(bytes || 0);
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export default function ClauseReview({ controls, draft, busy, run, runIsCurrent, revision, processingMode, savedAnswers, evidence = [], onUploadEvidence, onDeleteEvidence, evidenceDownloadUrl, onAnswer, onReviewNote }) {
   const [selected, setSelected] = useState("");
   const [reviews, setReviews] = useState({});
   const [error, setError] = useState("");
   const [checking, setChecking] = useState(false);
+  const [markdownMode, setMarkdownMode] = useState(true);
+  const [editing, setEditing] = useState(false);
+  const [uploadingEvidence, setUploadingEvidence] = useState(false);
+  const [deletingEvidenceId, setDeletingEvidenceId] = useState("");
+  const [evidenceError, setEvidenceError] = useState("");
   const sidebar = useRef(null);
+  const textareaRef = useRef(null);
+  const evidenceInputRef = useRef(null);
   const control = controls.find(item => item.id === selected) || controls[0];
   useEffect(() => {
     const nav = sidebar.current;
@@ -24,16 +39,67 @@ export default function ClauseReview({ controls, draft, busy, run, runIsCurrent,
   }, [control?.id]);
   const index = controls.indexOf(control);
   const note = draft[control?.id]?.text || "";
+  const controlEvidence = useMemo(() => evidence.filter(item => item.control_id === control?.id), [evidence, control?.id]);
+  const renderedMarkdown = useMemo(() => (markdownMode ? renderMarkdownToSafeHtml(note) : ""), [markdownMode, note]);
+  function openEditor() {
+    if (busy) return;
+    setEditing(true);
+    requestAnimationFrame(() => {
+      textareaRef.current?.focus();
+    });
+  }
+  function handleNoteKeyDown(event) {
+    if (!markdownMode || busy || !control) return;
+    const el = event.currentTarget;
+    const next = applyMarkdownKeyEdit(note, el.selectionStart, el.selectionEnd, event);
+    if (!next || next.text.length > 20000) return;
+    event.preventDefault();
+    onAnswer(control.id, next.text);
+    requestAnimationFrame(() => {
+      if (!textareaRef.current) return;
+      textareaRef.current.focus();
+      textareaRef.current.setSelectionRange(next.selectionStart, next.selectionEnd);
+    });
+  }
   const cachedReview = reviews[control?.id];
   const review = cachedReview?.note === note && cachedReview.revision === revision &&
     cachedReview.processingMode === processingMode ? cachedReview.result : null;
   const finding = run?.results?.find(item => item.control_id === control?.id);
   const savedNote = control ? toAuditNotes({ [control.id]: savedAnswers?.[control.id] || {} })[control.id].text : "";
-  const historical = finding && (!runIsCurrent || note !== savedNote || (run.processing_mode || "colab") !== processingMode);
+  const historical = finding && (!runIsCurrent || note !== savedNote || (run.processing_mode || "codex") !== processingMode);
   const grade = { comply: "C", ofi: "OFI", nc_minor: "NC-Minor", nc_major: "NC-Major", needs_review: "Needs review", not_applicable: "N/A" }[finding?.audit?.category] || finding?.status || "Not assessed";
   const reviewDisagreesWithGrade = finding && !historical && grade !== "Needs review" &&
     review?.question_coverage?.some(topic => ["missing", "partial"].includes(topic.status));
-  function select(id) { setSelected(id); setError(""); }
+  function select(id) { setSelected(id); setError(""); setEvidenceError(""); setEditing(false); }
+  async function handleEvidenceFiles(event) {
+    const files = event.target.files;
+    if (!files?.length || !control || !onUploadEvidence) {
+      event.target.value = "";
+      return;
+    }
+    setEvidenceError("");
+    setUploadingEvidence(true);
+    try {
+      await onUploadEvidence(control.id, files);
+    } catch (failure) {
+      setEvidenceError(failure.message || "Could not upload evidence file.");
+    } finally {
+      setUploadingEvidence(false);
+      event.target.value = "";
+    }
+  }
+  async function handleDeleteEvidence(evidenceId) {
+    if (!onDeleteEvidence) return;
+    setEvidenceError("");
+    setDeletingEvidenceId(evidenceId);
+    try {
+      await onDeleteEvidence(evidenceId);
+    } catch (failure) {
+      setEvidenceError(failure.message || "Could not delete evidence file.");
+    } finally {
+      setDeletingEvidenceId("");
+    }
+  }
   async function check() {
     setError("");
     setChecking(true);
@@ -64,9 +130,115 @@ export default function ClauseReview({ controls, draft, busy, run, runIsCurrent,
     {!control ? <p>No controls match your search.</p> : <article className="clause-detail">
       <header className="clause-title"><div><small>CLAUSE / CONTROL {control.id}</small><h3>{control.requirement.split("\n")[0]}</h3></div><span className="clause-grade">{historical ? `Previous: ${grade}` : grade}</span></header>
       <details className="clause-requirement"><summary>Standard reference</summary><p>{control.requirement}</p></details>
-      <label className="audit-field clause-note-field">Audit note<textarea aria-label={`Audit note for ${control.id}`} rows={12} maxLength={20000} disabled={busy} value={note} onChange={event => onAnswer(control.id, event.target.value)} placeholder="Record short interview notes, observations, document references and any known gaps for this clause."/></label>
+      <div className="clause-note-header">
+        <label className="audit-field clause-note-label" htmlFor={`audit-note-${control.id}`}>Audit note</label>
+        <label className="md-toggle" title="Render and type Audit Note as Markdown (.md)">
+          <input
+            type="checkbox"
+            checked={markdownMode}
+            disabled={busy}
+            onChange={event => setMarkdownMode(event.target.checked)}
+          />
+          <span className="md-toggle-track" aria-hidden="true" />
+          <span>.md</span>
+        </label>
+      </div>
+      {!markdownMode || editing || !note.trim() ? (
+        <textarea
+          ref={textareaRef}
+          id={`audit-note-${control.id}`}
+          aria-label={`Audit note for ${control.id}`}
+          className="clause-note-textarea"
+          rows={12}
+          maxLength={20000}
+          disabled={busy}
+          value={note}
+          onFocus={() => setEditing(true)}
+          onBlur={() => setEditing(false)}
+          onKeyDown={handleNoteKeyDown}
+          onChange={event => onAnswer(control.id, event.target.value)}
+          placeholder="Record short interview notes, observations, document references and any known gaps for this clause."
+        />
+      ) : (
+        <div
+          className="clause-note-preview"
+          role="button"
+          tabIndex={busy ? -1 : 0}
+          aria-label={`Audit note for ${control.id} (Markdown preview, click to edit)`}
+          onClick={event => {
+            if (busy || event.target.closest("a") || window.getSelection()?.toString()) return;
+            openEditor();
+          }}
+          onKeyDown={event => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              openEditor();
+            }
+          }}
+        >
+          <div className="md-preview-body" dangerouslySetInnerHTML={{ __html: renderedMarkdown }} />
+        </div>
+      )}
       <div className="note-review-actions"><button className="secondary-button" disabled={busy || !note.trim()} onClick={check}><Search size={16}/>{busy ? "Working…" : "Check with AI"}</button><span>{note.length.toLocaleString()} / 20,000 characters</span></div>
       {!note.trim() && <p className="note-review-hint">Enter an audit note to enable AI review.</p>}
+      <section className="clause-evidence" aria-label="Evidence files">
+        <div className="clause-evidence-header">
+          <span>Evidence files <strong>({controlEvidence.length})</strong></span>
+          <input
+            ref={evidenceInputRef}
+            type="file"
+            multiple
+            accept=".pdf,.png,.jpg,.jpeg,.txt,.md,.csv,.docx,.xlsx,.pptx"
+            style={{ display: "none" }}
+            onChange={handleEvidenceFiles}
+          />
+          <button
+            type="button"
+            className="secondary-button clause-evidence-attach"
+            disabled={busy || uploadingEvidence}
+            onClick={() => evidenceInputRef.current?.click()}
+          >
+            <Paperclip size={14} />{uploadingEvidence ? "Uploading…" : "Attach file"}
+          </button>
+        </div>
+        {evidenceError && <p role="alert" className="clause-evidence-error">{evidenceError}</p>}
+        {controlEvidence.length === 0 ? (
+          <p className="clause-evidence-empty">No files attached yet · PDF, PNG, JPG, DOCX, XLSX, PPTX, TXT, MD, CSV (max 10 MB)</p>
+        ) : (
+          <ul className="clause-evidence-list">
+            {controlEvidence.map(item => (
+              <li key={item.id} className="clause-evidence-item">
+                <div className="clause-evidence-meta">
+                  <FileText size={14} />
+                  <span className="clause-evidence-name" title={item.filename}>{item.filename}</span>
+                  <span className="clause-evidence-size">{formatBytes(item.bytes)}</span>
+                </div>
+                <div className="clause-evidence-actions">
+                  <a
+                    className="evidence-icon-btn"
+                    href={evidenceDownloadUrl?.(item.id)}
+                    download={item.filename}
+                    title={`Download ${item.filename}`}
+                    aria-label={`Download ${item.filename}`}
+                  >
+                    <Download size={14} />
+                  </a>
+                  <button
+                    type="button"
+                    className="evidence-icon-btn danger"
+                    title={`Remove ${item.filename}`}
+                    aria-label={`Remove ${item.filename}`}
+                    disabled={busy || uploadingEvidence || deletingEvidenceId === item.id}
+                    onClick={() => handleDeleteEvidence(item.id)}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       {checking && <p role="status">Waiting for the AI review…</p>}
       {error && <p role="alert" className="notice">{error}</p>}
       {review && <MissingInformation review={review} controlId={control.id}/>}

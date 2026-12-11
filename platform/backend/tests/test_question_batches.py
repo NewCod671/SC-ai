@@ -391,12 +391,12 @@ def test_colab_assessment_provider_uses_all_codex_skills_as_system_rules(monkeyp
     assert sent['payload']['approved_examples']==payload['approved_examples']
 
 
-def test_colab_assessment_does_not_apply_sc_codex_skills_to_other_assessment_basis():
-    from app.ai import colab_codex_skill_instructions
+def test_standard_assessment_does_not_apply_sc_codex_skills_to_other_assessment_basis():
+    from app.ai import shared_codex_skill_instructions
     payload={'assessment_basis':'generic_standard_v1','codex_agent_skills':{
         'finding-classifier':{'instructions':'SC grading rule'}}}
-    assert colab_codex_skill_instructions(payload,'assess')==''
-    assert colab_codex_skill_instructions(payload,'questions')==''
+    assert shared_codex_skill_instructions(payload,'assess')==''
+    assert shared_codex_skill_instructions(payload,'questions')==''
 
 
 @pytest.mark.parametrize('provider_type',[ai.HTTPProvider,ai.OllamaProvider])

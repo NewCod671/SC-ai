@@ -161,8 +161,8 @@ def test_pci_dss_standard_never_receives_iso27001_knowledge_examples_or_clause_r
     for forbidden in ('ISO/IEC 27001', 'ISO/IEC 27002', 'ISMS'):
         assert forbidden not in assess_observed['prompt']
 
-    # 3. Colab assessment & Colab review-note
-    a = main.set_processing_mode(a['id'], ProcessingModeInput(mode='colab', expected_version=a['current_version']), db)
+    # 3. Standard assessment & Standard review-note
+    a = main.set_processing_mode(a['id'], ProcessingModeInput(mode='standard', expected_version=a['current_version']), db)
     monkeypatch.setenv('SC_ASSESS_BATCH_SIZE', '4')
     monkeypatch.setenv('AI_ASSESS_CONCURRENCY', '1')
     captured_wire = []
@@ -221,7 +221,7 @@ def test_pci_dss_standard_never_receives_iso27001_knowledge_examples_or_clause_r
     ])
     colab_review = main.review_clause_note(
         a['id'],
-        NoteReviewInput(expected_version=a['current_version'], control_id='4.1', text=answers['4.1']['text'], processing_mode='colab', authorize_external=True),
+        NoteReviewInput(expected_version=a['current_version'], control_id='4.1', text=answers['4.1']['text'], processing_mode='standard', authorize_external=True),
         db,
     )
     assert colab_review['question_coverage'][0]['status'] == 'covered'

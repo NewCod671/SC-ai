@@ -1,0 +1,66 @@
+dialog.modal.app-dialog {
+  --dialog-surface:#111923;
+  --dialog-footer:#151f2b;
+  --dialog-border:#303d4e;
+  --dialog-copy:#becbdb;
+  --dialog-title:#f1f6fc;
+  --dialog-accent:#8dc5fc;
+  position:fixed;
+  inset:0;
+  width:min(calc(100% - 32px),var(--dialog-width,540px));
+  max-width:none;
+  max-height:calc(100dvh - 32px);
+  margin:auto;
+  overflow:auto;
+  padding:24px;
+  border:1px solid var(--dialog-border);
+  border-radius:16px;
+  background:var(--dialog-surface);
+  color:var(--dialog-title);
+  box-shadow:0 24px 80px #0008,0 2px 10px #0004;
+  overscroll-behavior:contain;
+}
+dialog.app-dialog[open]{animation:app-dialog-in .15s ease-out}
+dialog.app-dialog::backdrop{background:rgba(3,8,16,.68);backdrop-filter:blur(4px)}
+:root:has(dialog.app-dialog[open]){overflow:hidden}
+dialog.app-dialog.project-intake-modal{--dialog-width:780px}
+dialog.app-dialog.detail-modal{--dialog-width:740px}
+dialog.app-dialog .modal-heading{gap:12px;margin-bottom:18px}
+dialog.app-dialog .modal-heading h2{font-size:clamp(20px,3vw,25px);line-height:1.25;letter-spacing:-.02em;color:var(--dialog-title)}
+dialog.app-dialog .modal-heading p{font-size:13px;line-height:1.5;color:var(--dialog-copy)}
+dialog.app-dialog .modal-actions{gap:8px}
+dialog.app-dialog .modal-actions :is(.primary-button,.secondary-button){min-height:42px;font-size:13px;padding:9px 14px;white-space:normal}
+dialog.app-dialog .icon-button{width:36px;height:36px;flex:none}
+dialog.app-dialog :is(button,a):focus-visible{outline:2px solid var(--dialog-accent);outline-offset:2px}
+
+dialog.modal.app-dialog.action-dialog{--dialog-width:480px;padding:0}
+.action-dialog-content{padding:22px 24px 20px}
+.action-dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:14px}
+.action-dialog-icon{width:44px;height:44px;display:grid;place-items:center;border:1px solid var(--dialog-border);border-radius:12px;color:var(--dialog-accent);background:var(--dialog-footer)}
+.action-dialog.is-danger .action-dialog-icon{color:#ff959a;background:#3b2028;border-color:#653945}
+.action-dialog h2{font-size:22px;line-height:1.3;letter-spacing:-.02em;margin:0;color:var(--dialog-title);overflow-wrap:anywhere}
+.action-dialog-content p{font-size:14px;line-height:1.55;margin:7px 0 0;color:var(--dialog-copy);overflow-wrap:anywhere}
+.action-dialog-content .action-dialog-error{border:1px solid #814953;border-radius:8px;padding:8px 10px;background:#3b2028;color:#ffc4c7}
+dialog.app-dialog .action-dialog-actions{margin:0;padding:13px 24px;background:var(--dialog-footer);border-top:1px solid var(--dialog-border)}
+dialog.app-dialog.is-danger .action-dialog-confirm{background:#b52f3d;border-color:#b52f3d;color:white}
+dialog.app-dialog.is-danger .action-dialog-confirm:hover:not(:disabled){background:#9e1e2c;border-color:#9e1e2c}
+dialog.app-dialog button:disabled{cursor:wait}
+:root[data-theme="light"] dialog.modal.app-dialog{
+  --dialog-surface:#fff;
+  --dialog-footer:#f5f8fb;
+  --dialog-border:#d8e2ed;
+  --dialog-copy:#47566b;
+  --dialog-title:#182538;
+  --dialog-accent:#255b99;
+  background:var(--dialog-surface);color:var(--dialog-title);border-color:var(--dialog-border)
+}
+:root[data-theme="light"] dialog.app-dialog::backdrop{background:rgba(22,39,62,.45)}
+:root[data-theme="light"] .action-dialog.is-danger .action-dialog-icon{color:#a22634;background:#ffecef;border-color:#efc8ce}
+:root[data-theme="light"] .action-dialog-content .action-dialog-error{background:#fff0f2;color:#9b2932;border-color:#edc2c8}
+@media(max-width:520px){
+  dialog.modal.app-dialog{width:calc(100% - 20px);max-height:calc(100dvh - 20px);padding:16px}
+  .action-dialog-content{padding:17px 16px}
+  dialog.app-dialog .action-dialog-actions{padding:12px 16px}
+}
+@media(prefers-reduced-motion:reduce){dialog.app-dialog[open]{animation:none}}
+@keyframes app-dialog-in{from{opacity:0;transform:translateY(6px) scale(.99)}to{opacity:1;transform:none}}

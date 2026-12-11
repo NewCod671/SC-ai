@@ -222,7 +222,7 @@ function ReportReader({ report, onSaved }) {
   </article>;
 }
 
-export default function AuditWorkspace() {
+export default function AuditWorkspace({ initialProjectId = "", onProjectChange }) {
   const [projects, setProjects] = useState(null);
   const [projectId, setProjectId] = useState("");
   const [reports, setReports] = useState(null);
@@ -236,7 +236,10 @@ export default function AuditWorkspace() {
     const request = new AbortController();
     fetch("/api/audit/projects", { signal: request.signal }).then(readResponse).then(data => {
       setProjects(data.projects);
-      setProjectId(data.projects[0]?.id || "");
+      const preferred = initialProjectId && data.projects.some(p => p.id === initialProjectId)
+        ? initialProjectId
+        : (data.projects[0]?.id || "");
+      setProjectId(preferred);
     }).catch(err => {
       if (!request.signal.aborted) {
         setProjects([]);
@@ -245,6 +248,16 @@ export default function AuditWorkspace() {
     });
     return () => request.abort();
   }, []);
+
+  useEffect(() => {
+    if (initialProjectId && projects?.some(p => p.id === initialProjectId) && initialProjectId !== projectId) {
+      setReports(null);
+      setReportId(null);
+      setError("");
+      setNotice("");
+      setProjectId(initialProjectId);
+    }
+  }, [initialProjectId, projects]);
 
   useEffect(() => {
     if (!projectId) return;
@@ -289,9 +302,11 @@ export default function AuditWorkspace() {
       <label htmlFor="audit-project-select">Project</label>
       <select id="audit-project-select" value={projectId} disabled={Boolean(generating)} onChange={event => {
         setReports(null);
+        setReportId(null);
         setError("");
         setNotice("");
         setProjectId(event.target.value);
+        onProjectChange?.(event.target.value);
       }}>
         {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
       </select>

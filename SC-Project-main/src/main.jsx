@@ -1,9 +1,14 @@
+import { ActionDialog, ConfirmationProvider, ModalFrame, useConfirmation } from "./AppDialog.jsx";
+import ReportProfileForm from "./ReportProfileForm.jsx";
+import ComplianceAssessment from "./ComplianceAssessment.jsx";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import AuthGate from "./AuthGate.jsx";
 import AuditWorkspace from "./AuditWorkspace.jsx";
 import PlanningWorkspace from "./PlanningWorkspace.jsx";
 import ProjectDocumentsWorkspace from "./ProjectDocumentsWorkspace.jsx";
-import ComplianceAssessment from "./ComplianceAssessment.jsx";
+import ProjectDossierWorkspace from "./ProjectDossierWorkspace.jsx";
+import ProjectIntakeWizard from "./ProjectIntakeWizard.jsx";
+import TeamProfileWorkspace from "./TeamProfileWorkspace.jsx";
 import { createRoot } from "react-dom/client";
 import {
   Activity, ArrowUpRight, Bell, BookOpen, BriefcaseBusiness, CalendarDays, LogOut,
@@ -13,17 +18,21 @@ import {
 } from "lucide-react";
 import "./styles.css";
 import "./theme.css";
+import "./dialogs.css";
+import { workflowOrder, workflowPagesWithDocumentSteps } from "../shared/workflow-order.js";
 
 const workflow = [
   { name: "Manload", desc: "Project intake & scope", icon: FolderKanban, tone: "mint" },
   { name: "Proposal", desc: "Proposal & quotation", icon: FileText, tone: "blue" },
+  { name: "Team Profile", desc: "Review the delivery team", icon: Users, tone: "violet" },
   { name: "Kick-off", desc: "Project initiation", icon: CalendarDays, tone: "violet" },
-  { name: "Interview Questions", desc: "Client interview preparation", icon: MessageSquareText, tone: "amber" },
+  { name: "Audit Plan", desc: "Internal audit schedule and agenda", icon: ClipboardCheck, tone: "blue" },
   { name: "Audit Checklist", desc: "Control assessment", icon: ClipboardCheck, tone: "mint" },
   { name: "Audit Report", desc: "Findings & recommendations", icon: FileCheck2, tone: "blue" },
   { name: "Close Meeting", desc: "Closure & handover", icon: Users, tone: "violet" },
+  { name: "CAR", desc: "Corrective Action Requests", icon: FileCheck2, tone: "amber" },
   { name: "Policy", desc: "Policies & reference library", icon: BookOpen, tone: "amber" }
-];
+].sort((a,b)=>workflowOrder.indexOf(a.name)-workflowOrder.indexOf(b.name));
 
 function Logo() {
   return <div className="brand-mark ecq-mini"><img src="/images/ecq-logo.svg" alt="ECQ" /></div>;
@@ -39,40 +48,41 @@ function UserAvatar({ username, hasAvatar, avatarUpdatedAt, className = "" }) {
   </div>;
 }
 
-function Sidebar({ active, navigate, mobileOpen, closeMobile, sidebarHidden, onToggleSidebar, username, role, roleName, hasAvatar, avatarUpdatedAt, allowedPages = [] }) {
+function Sidebar({ active, navigate, mobileOpen, closeMobile, username, role, roleName, hasAvatar, avatarUpdatedAt, allowedPages = [] }) {
   return <>
     {mobileOpen && <div className="mobile-scrim" onClick={closeMobile} />}
-    <aside id="main-sidebar" className={"sidebar " + (mobileOpen ? "sidebar-open" : "")}>
-      <div className="brand"><Logo/><div><strong>SC <span>CONTROL</span></strong><small>ECQ SECURITY COMPLIANCE</small></div><button className="desktop-sidebar-toggle icon-button" type="button" aria-controls="main-sidebar" aria-expanded={!sidebarHidden} aria-label={sidebarHidden ? "Expand main menu" : "Collapse main menu"} title={sidebarHidden ? "Expand main menu" : "Collapse main menu"} onClick={onToggleSidebar}>{sidebarHidden ? <Menu size={20}/> : <X size={17}/>}</button><button className="close-menu icon-button" onClick={closeMobile}><X size={17}/></button></div>
+    <aside className={"sidebar " + (mobileOpen ? "sidebar-open" : "")}>
+      <div className="brand"><Logo/><div><strong>SC <span>CONTROL</span></strong><small>ECQ SECURITY COMPLIANCE</small></div><button className="close-menu icon-button" onClick={closeMobile}><X size={17}/></button></div>
       <div className="workspace-switch"><div className="workspace-monogram">SC</div><div className="workspace-label"><b>SC Workspace</b><span>Internal environment</span></div><ChevronDown size={14}/></div>
       <div className="nav-caption">WORKSPACE</div>
       <nav>
-        {allowedPages.includes("Dashboard") && <button className={"nav-link " + (active === "Dashboard" ? "active" : "")} title="Dashboard" aria-label="Dashboard" onClick={() => navigate("Dashboard")}><LayoutDashboard size={17}/><span>Dashboard</span><kbd>⌘ 1</kbd></button>}
-        {allowedPages.includes("Projects") && <button className={"nav-link " + (active === "Projects" ? "active" : "")} title="Projects" aria-label="Projects" onClick={() => navigate("Projects")}><BriefcaseBusiness size={17}/><span>Projects</span></button>}
+        {allowedPages.includes("Dashboard") && <button className={"nav-link " + (active === "Dashboard" ? "active" : "")} onClick={() => navigate("Dashboard")}><LayoutDashboard size={17}/><span>Dashboard</span><kbd>⌘ 1</kbd></button>}
+        {allowedPages.includes("Projects") && <button className={"nav-link " + (active === "Projects" ? "active" : "")} onClick={() => navigate("Projects")}><BriefcaseBusiness size={17}/><span>Projects</span></button>}
+        {allowedPages.includes("Team Profile") && <button className={"nav-link " + (active === "Team Directory" ? "active" : "")} onClick={() => navigate("Team Directory")}><Users size={17}/><span>Team Profile</span></button>}
       </nav>
       <div className="nav-caption workflow-caption">SC WORKFLOW <span>{workflow.filter(w=>allowedPages.includes(w.name)).length.toString().padStart(2,"0")}</span></div>
       <nav className="workflow-nav">
         {workflow.filter(item=>allowedPages.includes(item.name)).map((item) => {
           const Icon = item.icon;
-          return <button key={item.name} className={"nav-link workflow-link " + (active === item.name ? "active" : "")} title={item.name} aria-label={item.name} onClick={() => navigate(item.name)}>
+          return <button key={item.name} className={"nav-link workflow-link " + (active === item.name ? "active" : "")} onClick={() => navigate(item.name)}>
             <span className={"nav-mini-icon " + item.tone}><Icon size={15}/></span><span>{item.name}</span>
           </button>;
         })}
       </nav>
-      {allowedPages.includes("AI Assistant") && <button className={"nav-link workflow-link audit-nav-link " + (active === "AI Assistant" ? "active" : "")} title="AI Assistant" aria-label="AI Assistant" onClick={() => navigate("AI Assistant")}><span className="nav-mini-icon"><Bot size={15}/></span><span>AI Assistant</span></button>}
-      {allowedPages.includes("Audit Logs") && <button className={"nav-link workflow-link audit-nav-link " + (active === "Audit Logs" ? "active" : "")} title="Audit Logs" aria-label="Audit Logs" onClick={() => navigate("Audit Logs")}><span className="nav-mini-icon"><Activity size={15}/></span><span>Audit Logs</span></button>}
+      {allowedPages.includes("AI Assistant") && <button className={"nav-link workflow-link audit-nav-link " + (active === "AI Assistant" ? "active" : "")} onClick={() => navigate("AI Assistant")}><span className="nav-mini-icon"><Bot size={15}/></span><span>AI Assistant</span></button>}
+      {allowedPages.includes("Audit Logs") && <button className={"nav-link workflow-link audit-nav-link " + (active === "Audit Logs" ? "active" : "")} onClick={() => navigate("Audit Logs")}><span className="nav-mini-icon"><Activity size={15}/></span><span>Audit Logs</span></button>}
       <div className="sidebar-bottom">
         <div className="assistant-card"><Sparkles size={17}/><div className="assistant-title">SC AI Assistant <span>{allowedPages.includes("AI Assistant") ? "READY" : "RESTRICTED"}</span></div><p>Security guidance for authorized assessment work.</p><div className="assistant-track"><i/></div><small>{allowedPages.includes("AI Assistant") ? "Assistant available" : "Access controlled"} <LockKeyhole size={12}/></small></div>
-        {allowedPages.includes("Settings") && <button className={"nav-link " + (active === "Settings" ? "active" : "")} title="Settings" aria-label="Settings" onClick={() => navigate("Settings")}><Settings2 size={17}/><span>{role === "admin" ? "Users & Access" : "Access Management"}</span></button>}
+        {allowedPages.includes("Settings") && <button className={"nav-link " + (active === "Settings" ? "active" : "")} onClick={() => navigate("Settings")}><Settings2 size={17}/><span>{role === "admin" ? "Users & Access" : "Access Management"}</span></button>}
         <button className="profile profile-button" onClick={() => navigate("My Profile")} title="Manage your account"><UserAvatar username={username} hasAvatar={hasAvatar} avatarUpdatedAt={avatarUpdatedAt}/><div><b>{username || "SC User"}</b><span>{roleName || (role === "admin" ? "Admin" : role === "manager" ? "Manager" : role === "user" ? "User" : role)}</span></div><MoreHorizontal size={18}/></button>
       </div>
     </aside>
   </>;
 }
 
-function Topbar({ title, subtitle, search, setSearch, onCreate, canCreate, onMobileMenu, onLogout, username, hasAvatar, avatarUpdatedAt, navigate, theme, onToggleTheme }) {
+function Topbar({ title, subtitle, search, setSearch, onMobileMenu, onLogout, username, hasAvatar, avatarUpdatedAt, navigate, theme, onToggleTheme }) {
   return <header className="topbar">
-    <button className="mobile-menu icon-button" aria-label="Open main menu" onClick={onMobileMenu}><Menu size={20}/></button>
+    <button className="mobile-menu icon-button" onClick={onMobileMenu}><Menu size={20}/></button>
     <div className="page-title"><div className="breadcrumb">SC WORKSPACE <ChevronRight size={12}/> <span>{title.toUpperCase()}</span></div><h1>{title}</h1><p>{subtitle}</p></div>
     <div className="top-actions">
       <label className="global-search"><Search size={15}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search projects..."/><kbd>⌘ K</kbd></label>
@@ -80,7 +90,6 @@ function Topbar({ title, subtitle, search, setSearch, onCreate, canCreate, onMob
       <button className="theme-toggle icon-button" onClick={onToggleTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`} title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}><span className="theme-toggle-icon">{theme === "dark" ? <Sun size={16}/> : <Moon size={16}/>}</span><span className="theme-toggle-label">{theme === "dark" ? "Dark" : "Light"}</span></button>
       <div className="top-separator"/>
       <button className="icon-button" title="Sign out" aria-label="Sign out" onClick={onLogout}><LogOut size={16}/></button>
-      {canCreate && <button className="primary-button action-positive new-project" onClick={onCreate}><Plus size={16}/> New project</button>}
     </div>
   </header>;
 }
@@ -93,9 +102,17 @@ function Status({ value }) {
   return <span className={"status status-" + value.toLowerCase().replaceAll(" ", "-")}><i/>{value}</span>;
 }
 
+function formatProjectCreatedAt(value) {
+  if (!value) return "—";
+  const timestamp = String(value).trim().replace(" ", "T");
+  const date = new Date(/(Z|[+-]\d\d:\d\d)$/i.test(timestamp) ? timestamp : `${timestamp}Z`);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date);
+}
+
 function ProjectTable({ projects, onOpen, onDelete, loading = false }) {
-  return <div className="table-scroll"><table><thead><tr><th>PROJECT / CLIENT</th><th>WORKFLOW STAGE</th><th>PROGRESS</th><th>OWNER</th><th>DUE DATE</th><th>STATUS</th><th/></tr></thead>
-    <tbody>{projects.map(p => <tr key={p.id} onClick={() => onOpen(p)}><td><div className="project-name"><span className={"project-symbol " + p.tone}><ShieldCheck size={16}/></span><div><b>{p.name}</b><small>{p.id} <i>·</i> {p.client}</small></div></div></td><td className="stage-text">{p.stage}</td><td><div className="progress-cell"><span className="progress-track"><i style={{width: p.progress + "%"}}/></span><small>{p.progress}%</small></div></td><td><div className="owner"><span>{p.initials}</span>{p.owner}</div></td><td className="due-date">{p.due}</td><td><Status value={p.status}/></td><td><div className="project-row-actions">{onDelete&&<button className="row-delete" title={`Delete ${p.name}`} aria-label={`Delete project ${p.name}`} onClick={e=>{e.stopPropagation();onDelete(p);}}><Trash2 size={15}/></button>}<button className="row-more" aria-label={`Open ${p.name}`} onClick={e => {e.stopPropagation();onOpen(p);}}><MoreHorizontal size={17}/></button></div></td></tr>)}</tbody>
+  return <div className="table-scroll"><table><thead><tr><th>PROJECT / CLIENT</th><th>CREATED AT</th><th>WORKFLOW STAGE</th><th>PROGRESS</th><th>OWNER</th><th>DUE DATE</th><th>STATUS</th><th/></tr></thead>
+    <tbody>{projects.map(p => <tr key={p.id} onClick={() => onOpen(p)}><td><div className="project-name"><span className={"project-symbol " + p.tone}><ShieldCheck size={16}/></span><div><b>{p.name}</b><small>{p.project_code || p.id} <i>·</i> {p.client}</small></div></div></td><td className="project-created-at" title="Shown in your local time">{formatProjectCreatedAt(p.created_at)}</td><td className="stage-text">{p.stage}</td><td><div className="progress-cell"><span className="progress-track"><i style={{width: p.progress + "%"}}/></span><small>{p.progress}%</small></div></td><td><div className="owner"><span>{p.initials}</span>{p.owner}</div></td><td className="due-date">{p.due}</td><td><Status value={p.status}/></td><td><div className="project-row-actions">{onDelete&&<button className="row-delete" title={`Delete ${p.name}`} aria-label={`Delete project ${p.name}`} onClick={e=>{e.stopPropagation();onDelete(p);}}><Trash2 size={15}/></button>}<button className="row-more" aria-label={`Open ${p.name}`} onClick={e => {e.stopPropagation();onOpen(p);}}><MoreHorizontal size={17}/></button></div></td></tr>)}</tbody>
   </table>{loading ? <div className="empty-state"><span className="loading-dot"/><b>Loading projects...</b></div> : projects.length === 0 && <div className="empty-state"><Search size={22}/><b>No projects yet</b><span>Create a project to begin populating this workspace.</span></div>}</div>;
 }
 
@@ -103,27 +120,16 @@ function WorkflowGrid({ navigate, allowedPages = [] }) {
   return <div className="workflow-grid">{workflow.filter(item=>allowedPages.includes(item.name)).map((item) => { const Icon = item.icon; return <button className="workflow-card" key={item.name} onClick={() => navigate(item.name)}><div className="workflow-card-top"><span className={"workflow-icon " + item.tone}><Icon size={19}/></span><small>{String(workflow.indexOf(item)+1).padStart(2,"0")}</small></div><b>{item.name}</b><p>{item.desc}</p><div className="workflow-card-bottom"><span>Open module</span><ArrowUpRight size={15}/></div></button>; })}</div>;
 }
 
-function ProjectModal({ onClose, onSave }) {
-  const [name, setName] = useState("");
-  const [client, setClient] = useState("");
-  const [stage, setStage] = useState("Manload");
-  const [owner, setOwner] = useState("");
-  const submit = e => { e.preventDefault(); if (name.trim() && client.trim()) { onSave({name: name.trim(), client: client.trim(), stage, owner}); onClose(); } };
-  return <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && onClose()}><form className="modal" onSubmit={submit}><div className="modal-heading"><div><small>SC WORKSPACE</small><h2>Create new project</h2><p>Add a project to the SC workflow.</p></div><button className="icon-button" type="button" onClick={onClose}><X size={17}/></button></div>
-    <label className="field">Project name<input required autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="Enter project name"/></label>
-    <label className="field">Client / organization<input required value={client} onChange={e => setClient(e.target.value)} placeholder="Enter client name"/></label>
-    <div className="field-grid"><label className="field">Starting stage<select value={stage} onChange={e => setStage(e.target.value)}>{workflow.map(w => <option key={w.name}>{w.name}</option>)}</select></label><label className="field">Project owner (optional)<input value={owner} onChange={e=>setOwner(e.target.value)} placeholder="Assign later"/></label></div>
-    <div className="modal-note"><LockKeyhole size={14}/> A new project starts at Manload with no progress or due date until details are added.</div><div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose}>Cancel</button><button type="submit" className="primary-button action-positive"><Plus size={15}/> Create project</button></div>
-  </form></div>;
-}
-
-function ProjectDetail({ project, onClose }) {
+function ProjectDetail({ project, onClose, onOpenStage, allowedPages = [] }) {
   if (!project) return null;
-  return <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && onClose()}><div className="modal detail-modal"><div className="modal-heading"><div><small>{project.id}</small><h2>{project.name}</h2><p>{project.client}</p></div><button className="icon-button" onClick={onClose}><X size={17}/></button></div>
-    <div className="detail-metrics"><div><small>Workflow stage</small><b>{project.stage}</b></div><div><small>Progress</small><b>{project.progress}%</b></div><div><small>Due date</small><b>{project.due}</b></div></div><div className="detail-progress"><span className="progress-track"><i style={{width: project.progress + "%"}}/></span></div><h3>Project workflow</h3>
-    <div className="detail-workflow">{workflow.map(w => {const Icon = w.icon; return <div className={"detail-stage " + (w.name === project.stage ? "current" : "")} key={w.name}><Icon size={15}/><span>{w.name}</span>{w.name === project.stage ? <small>Current stage</small> : <ChevronRight size={14}/>}</div>;})}</div>
+  return <ModalFrame className="detail-modal" labelledBy="project-detail-title" onClose={onClose}><div className="modal-heading"><div><small>{project.project_code || project.id}</small><h2 id="project-detail-title">{project.name}</h2><p>{project.client}</p></div><button type="button" className="icon-button" aria-label="Close project details" onClick={onClose}><X size={17}/></button></div>
+    <div className="detail-metrics"><div><small>Project Code</small><b>{project.project_code || project.id}</b></div><div><small>Created At</small><b>{formatProjectCreatedAt(project.created_at)}</b></div><div><small>Service Name</small><b>{project.service_name || "Not set"}</b></div><div><small>Organization</small><b>{project.organization_type === "government" ? "Government" : "Private Sector"}</b></div><div><small>Workflow stage</small><b>{project.stage}</b></div><div><small>Progress</small><b>{project.progress}%</b></div><div><small>Due date</small><b>{project.due}</b></div></div><div className="detail-progress"><span className="progress-track"><i style={{width: project.progress + "%"}}/></span></div><h3>Project workflow</h3>
+    <div className="detail-workflow">{workflow.map(w => {const Icon = w.icon; return <div className={"detail-stage " + (w.name === project.stage ? "current" : "")} key={w.name}><Icon size={15}/>{allowedPages.includes(w.name) ? <button className="text-button" type="button" onClick={() => onOpenStage(w.name, project.id)}>{w.name}</button> : <span>{w.name}</span>}{w.name === project.stage ? <small>Current stage</small> : <ChevronRight size={14}/>}</div>;})}</div>
+    {project.tor_source_filename && <a className="project-tor-download" href={`/api/projects/${encodeURIComponent(project.id)}/tor`}><FileText size={14}/> Download TOR · {project.tor_source_filename}</a>}
+    {project.scope_of_work && <div className="project-scope-summary"><small>Scope of Work</small><p>{project.scope_of_work}</p></div>}
+    {allowedPages.some(page=>["Projects","Manload","Proposal","Kick-off","Audit Checklist","Audit Report","Close Meeting","Policy"].includes(page)) && <ProjectDossierWorkspace project={project}/> }
     <div className="modal-note"><LockKeyhole size={14}/> Project data is stored in the local SQLite database.</div><div className="modal-actions"><button className="secondary-button" onClick={onClose}>Close</button></div>
-  </div></div>;
+  </ModalFrame>;
 }
 
 function ModulePage({ name }) {
@@ -170,29 +176,30 @@ function AIAssistantPage() {
     finally { setBusy(false); }
   };
   const suggestions = [
-    "Explain how to validate a suspected security finding.",
-    "Help me plan information gathering using OWASP WSTG.",
-    "Draft a clear finding summary from evidence I provide."
+    "Review a SOW and identify missing engagement information.",
+    "Explain ISO 27001 first-certification planning.",
+    "Draft a finding summary from evidence I provide."
   ];
   return <section className="module-page ai-page">
-    <div className="module-heading"><span className="module-icon mint"><Bot size={24}/></span><div><small>SC WORKSPACE / AI</small><h2>AI Assistant</h2><p>Security assessment guidance with permission-scoped project context.</p></div></div>
-    {!configured && <div className="notice ai-setup-notice"><LockKeyhole size={18}/><div><b>AI provider setup required</b><p>Add OPENAI_API_KEY to the server-side .env file and restart the app. The key is never sent to the browser. Until configured, messages will not be sent.</p></div></div>}
+    <div className="module-heading"><span className="module-icon mint"><Bot size={24}/></span><div><small>SC WORKSPACE / AI</small><h2>AI Assistant</h2><p>SC consulting and security assessment support with permission-scoped project context.</p></div></div>
+    {!configured && <div className="notice ai-setup-notice"><LockKeyhole size={18}/><div><b>AI model unavailable</b><p>Configure Colab (LLM_PROVIDER=colab) or LM Studio (LLM_PROVIDER=local) in the server-side .env file and restart the app. Keys are never sent to the browser.</p></div></div>}
     <section className="panel ai-chat-panel">
-      <div className="panel-heading ai-chat-heading"><div><h3><Sparkles size={16}/> SC AI Assistant</h3><p>Read-only assistant · No scans or actions are executed</p></div><span className={"ai-status-pill " + (configured ? "configured" : "not-configured")}><i/>{configured ? "Provider connected" : "Setup required"}</span></div>
-      <div className="ai-context-row"><label htmlFor="ai-project-context">Project context</label><select id="ai-project-context" value={projectId} onChange={e=>setProjectId(e.target.value)}><option value="">General security guidance</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name} · {p.id}</option>)}</select><small>Only projects you are authorized to view are listed.</small></div>
+      <div className="panel-heading ai-chat-heading"><div><h3><Sparkles size={16}/> SC AI Assistant</h3><p>Read-only assistant · No scans or actions are executed</p></div><span className={"ai-status-pill " + (configured ? "configured" : "not-configured")}><i/>{configured ? "AI model connected" : "AI model unavailable"}</span></div>
+      <div className="ai-context-row"><label htmlFor="ai-project-context">Project context</label><select id="ai-project-context" value={projectId} onChange={e=>setProjectId(e.target.value)}><option value="">General security guidance</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name} · {p.project_code || p.id}</option>)}</select><small>Only projects you are authorized to view are listed.</small></div>
       <div className="ai-message-list" aria-live="polite">
-        {messages.length === 0 ? <div className="ai-empty"><span className="ai-empty-icon"><Bot size={26}/></span><h3>How can I help with your assessment?</h3><p>Ask about security concepts, WSTG test planning, scan output, or drafting findings. Verify recommendations before using them in client work.</p><div className="ai-suggestions">{suggestions.map(s=><button key={s} type="button" onClick={()=>setPrompt(s)}>{s}<ChevronRight size={14}/></button>)}</div></div> : messages.map((m,i)=><article key={i} className={"ai-message " + m.role}><span className="ai-message-icon">{m.role === "assistant" ? <Bot size={15}/> : <Users size={15}/>}</span><div><small>{m.role === "assistant" ? "SC AI ASSISTANT" : "YOU"}</small><p>{m.content}</p></div></article>)}
+        {messages.length === 0 ? <div className="ai-empty"><span className="ai-empty-icon"><Bot size={26}/></span><h3>How can I help with your SC project?</h3><p>Ask about security concepts, WSTG test planning, scan output, or drafting findings. Verify recommendations before using them in client work.</p><div className="ai-suggestions">{suggestions.map(s=><button key={s} type="button" onClick={()=>setPrompt(s)}>{s}<ChevronRight size={14}/></button>)}</div></div> : messages.map((m,i)=><article key={i} className={"ai-message " + m.role}><span className="ai-message-icon">{m.role === "assistant" ? <Bot size={15}/> : <Users size={15}/>}</span><div><small>{m.role === "assistant" ? "SC AI ASSISTANT" : "YOU"}</small><p>{m.content}</p></div></article>)}
         {busy && <article className="ai-message assistant"><span className="ai-message-icon"><Bot size={15}/></span><div><small>SC AI ASSISTANT</small><p className="ai-thinking"><i/><i/><i/> Thinking...</p></div></article>}
         <div ref={endRef}/>
       </div>
       {error && <div className="auth-error ai-error">{error}</div>}
-      <form className="ai-composer" onSubmit={send}><textarea value={prompt} onChange={e=>setPrompt(e.target.value)} maxLength={4000} rows={2} placeholder="Ask a security question..." aria-label="Message AI Assistant"/><div className="ai-composer-footer"><span>Do not include passwords, API keys, or unnecessary client-sensitive data.</span><button type="submit" className="primary-button" disabled={!prompt.trim() || busy}><Send size={15}/>{busy ? "Working..." : "Send"}</button></div></form>
+      <form className="ai-composer" onSubmit={send}><textarea value={prompt} onChange={e=>setPrompt(e.target.value)} maxLength={4000} rows={2} placeholder="Ask about SOW, Manload, audit planning, or security..." aria-label="Message AI Assistant"/><div className="ai-composer-footer"><span>Do not include passwords, API keys, or unnecessary client-sensitive data.</span><button type="submit" className="primary-button" disabled={!prompt.trim() || busy}><Send size={15}/>{busy ? "Working..." : "Send"}</button></div></form>
     </section>
     <p className="ai-disclaimer"><ShieldCheck size={14}/> AI responses may be inaccurate. Treat output as guidance, validate findings with evidence, and follow your organization's approved assessment scope.</p>
   </section>;
 }
 
 function AdminAccessPage({ currentUserId, role }) {
+  const confirm = useConfirmation();
   const isAdmin = role === "admin";
   const [data, setData] = useState({users:[],projects:[],pages:[],roles:[]});
   const [roleCatalog, setRoleCatalog] = useState([]);
@@ -255,7 +262,7 @@ function AdminAccessPage({ currentUserId, role }) {
     finally { setRoleSaving(false); }
   };
   const deleteRole = async role => {
-    if(!role||role.is_system||!window.confirm(`Delete role "${role.name}"? This cannot be undone.`)) return;
+    if(!role||role.is_system||!await confirm({title:"Delete role?",description:`“${role.name}” will be deleted permanently.`,confirmLabel:"Delete role",intent:"danger"}))return;
     setNotice(""); setError("");
     try {
       const r=await fetch("/api/admin/roles/"+role.id,{method:"DELETE"});
@@ -277,7 +284,7 @@ function AdminAccessPage({ currentUserId, role }) {
   const deleteUser = async () => {
     const target = data.users.find(u => String(u.id) === String(selectedId));
     if (!target || Number(target.id) === Number(currentUserId) || deleting) return;
-    if (!window.confirm(`Delete user "${target.username}"? This action cannot be undone.`)) return;
+    if(!await confirm({title:"Delete user?",description:`The account “${target.username}” will be deleted permanently.`,confirmLabel:"Delete user",intent:"danger"}))return;
     setDeleting(true); setNotice(""); setError("");
     try {
       const r = await fetch("/api/admin/users/" + encodeURIComponent(selectedId), {method:"DELETE"});
@@ -367,7 +374,20 @@ function AdminAccessPage({ currentUserId, role }) {
       </section>}
       <section className="panel">
         <div className="panel-heading"><div><h3>Access permissions</h3><p>Select a user to manage access.</p></div></div>
-        {!selectedId ? <div className="empty-state">{isAdmin ? "Create or select an account first." : "No standard User accounts are available to manage yet."}</div> : data.users.find(u=>String(u.id)===String(selectedId))?.role === "admin" ? <div className="notice"><ShieldCheck size={18}/><div><b>Single Admin account</b><p>Admin has full access. The Admin role cannot be created, reassigned, or removed from this screen.</p></div></div> : data.users.find(u=>String(u.id)===String(selectedId))?.role === "manager" ? <><div className="notice"><ShieldCheck size={18}/><div><b>Manager access</b><p>Managers have access to all operational pages and projects plus Access Management. They cannot access Audit Logs or create accounts.</p></div></div>{isAdmin && <div className="admin-role-editor"><label className="field">Account role<select value={selectedRole} onChange={e=>setSelectedRole(e.target.value)}>{roleCatalog.filter(r=>r.slug!=="admin").map(r=><option key={r.slug} value={r.slug}>{r.name}</option>)}</select></label><button type="button" className="secondary-button" disabled={saving || selectedRole === data.users.find(u=>String(u.id)===String(selectedId))?.role} onClick={saveRole}>{saving ? "Saving..." : "Save role"}</button></div>}</> : data.users.find(u=>String(u.id)===String(selectedId))?.role !== "user" ? <><div className="notice"><ShieldCheck size={18}/><div><b>Custom role access</b><p>Page and project permissions come from the selected role. Edit its permissions in the Roles & Permissions panel above.</p></div></div>{isAdmin && <div className="admin-role-editor"><label className="field">Account role<select value={selectedRole} onChange={e=>setSelectedRole(e.target.value)}>{roleCatalog.filter(r=>r.slug!=="admin").map(r=><option key={r.slug} value={r.slug}>{r.name}</option>)}</select></label><button type="button" className="secondary-button" disabled={saving || selectedRole === data.users.find(u=>String(u.id)===String(selectedId))?.role} onClick={saveRole}>{saving ? "Saving..." : "Save role"}</button></div>}</> : <>
+        {!selectedId ? <div className="empty-state">{isAdmin ? "Create or select an account first." : "No standard User accounts are available to manage yet."}</div> : data.users.find(u=>String(u.id)===String(selectedId))?.role === "admin" ? <div className="notice"><ShieldCheck size={18}/><div><b>Single Admin account</b><p>Admin has full access. The Admin role cannot be created, reassigned, or removed from this screen.</p></div></div> : data.users.find(u=>String(u.id)===String(selectedId))?.role === "manager" ? <><div className="notice"><ShieldCheck size={18}/><div><b>Manager access</b><p>Managers have access to all operational pages and projects plus Access Management. They cannot access Audit Logs or create accounts.</p></div></div>{isAdmin && <div className="admin-role-editor"><label className="field">Account role<select value={selectedRole} onChange={e=>setSelectedRole(e.target.value)}>{roleCatalog.filter(r=>r.slug!=="admin").map(r=><option key={r.slug} value={r.slug}>{r.name}</option>)}</select></label><button type="button" className="secondary-button" disabled={saving || selectedRole === data.users.find(u=>String(u.id)===String(selectedId))?.role} onClick={saveRole}>{saving ? "Saving..." : "Save role"}</button></div>}</> : data.users.find(u=>String(u.id)===String(selectedId))?.role !== "user" ? (() => {
+          const selectedUser = data.users.find(u => String(u.id) === String(selectedId));
+          const roleRecord = roleCatalog.find(r => r.slug === selectedUser?.role);
+          const roleHasAllProjects = roleRecord?.permissions?.includes("projects:view");
+          return <>
+            <div className="notice"><ShieldCheck size={18}/><div><b>Custom role access</b><p>Page permissions come from the selected role. {roleHasAllProjects ? "This role grants access to all projects." : "Assign accessible projects for this account below."}</p></div></div>
+            {isAdmin && <div className="admin-role-editor"><label className="field">Account role<select value={selectedRole} onChange={e=>setSelectedRole(e.target.value)}>{roleCatalog.filter(r=>r.slug!=="admin").map(r=><option key={r.slug} value={r.slug}>{r.name}</option>)}</select></label><button type="button" className="secondary-button" disabled={saving || selectedRole === selectedUser?.role} onClick={saveRole}>{saving ? "Saving..." : "Save role"}</button></div>}
+            {!roleHasAllProjects && <>
+              <h3 className="permission-section-title">Projects</h3>
+              <div className="permission-list">{data.projects.map(p=><label key={p.id} className="permission-row"><input type="checkbox" checked={projectIds.includes(p.id)} onChange={()=>toggle(projectIds,setProjectIds,p.id)}/><span><b>{p.name}</b><small>{p.id} · {p.client}</small></span></label>)}</div>
+              <button type="button" className="primary-button action-positive access-save" onClick={saveAccess} disabled={saving}>{saving ? <><span className="loading-dot"/> Saving project access...</> : <><ShieldCheck size={15}/> Save project access</>}</button>
+            </>}
+          </>;
+        })() : <>
           {isAdmin && <div className="admin-role-editor"><label className="field">Account role<select value={selectedRole} onChange={e=>setSelectedRole(e.target.value)}>{roleCatalog.filter(r=>r.slug!=="admin").map(r=><option key={r.slug} value={r.slug}>{r.name}</option>)}</select></label><button type="button" className="secondary-button" disabled={saving || selectedRole === data.users.find(u=>String(u.id)===String(selectedId))?.role} onClick={saveRole}>{saving ? "Saving..." : "Save role"}</button></div>}
           <h3 className="permission-section-title">Pages</h3>
           <div className="permission-list">{data.pages.map(p=><label key={p} className="permission-row"><input type="checkbox" checked={pages.includes(p)} onChange={()=>toggle(pages,setPages,p)}/><span><b>{p}</b></span></label>)}</div>
@@ -469,17 +489,17 @@ function MyProfilePage({ user, onUpdated }) {
     finally { setSaving(false); }
   };
   return <section className="module-page profile-page">
-    <div className="module-heading"><span className="module-icon mint"><Users size={24}/></span><div><small>ACCOUNT / SECURITY</small><h2>My Profile</h2><p>Update your own username and password. This page is available to every role.</p></div></div>
+    <div className="module-heading"><span className="module-icon mint"><Users size={24}/></span><div><small>ACCOUNT / SECURITY</small><h2>My Profile</h2><p>Manage your professional details, profile picture and sign-in settings.</p></div></div>
     {notice && <div className="notice profile-success"><ShieldCheck size={18}/><div><b>{notice}</b></div></div>}
     {error && <div className="auth-error">{error}</div>}
     {avatarNotice && <div className="notice profile-success"><ShieldCheck size={18}/><div><b>{avatarNotice}</b></div></div>}
     {avatarError && <div className="auth-error">{avatarError}</div>}
     <div className="profile-layout">
-      <section className="panel profile-summary"><UserAvatar username={user?.username} hasAvatar={user?.has_avatar} avatarUpdatedAt={user?.avatar_updated_at} className="profile-summary-avatar"/><h3>{user?.username}</h3>
+      <section className="panel profile-summary"><UserAvatar username={user?.username} hasAvatar={user?.has_avatar} avatarUpdatedAt={user?.avatar_updated_at} className="profile-summary-avatar"/><h3>{user?.reportProfile?.displayName || user?.username}</h3>
         <input ref={avatarInputRef} className="avatar-file-input" type="file" accept="image/jpeg,image/png,image/webp" onChange={handleAvatarFile} aria-label="Choose profile picture"/>
         <div className="avatar-actions"><button type="button" className="secondary-button avatar-upload-button" onClick={()=>avatarInputRef.current?.click()} disabled={avatarSaving}>{avatarSaving ? <><span className="loading-dot"/> Saving...</> : <><ImagePlus size={14}/> {user?.has_avatar ? "Change picture" : "Upload picture"}</>}</button>{user?.has_avatar ? <button type="button" className="avatar-remove-button" onClick={removeAvatar} disabled={avatarSaving} title="Remove profile picture"><Trash2 size={14}/></button> : null}</div>
         <small className="avatar-help">JPG, PNG or WebP. Automatically resized to fit within 512 × 512.</small><span className={"role-chip role-chip-"+(user?.role || "user")}>{user?.role_name || (user?.role === "admin" ? "Admin" : user?.role === "manager" ? "Manager" : user?.role === "user" ? "User" : user?.role)}</span><p>Your account role and permissions are managed separately from your personal sign-in details.</p><div className="profile-summary-divider"/><div className="profile-summary-row"><span>Account ID</span><b>{user?.id}</b></div><div className="profile-summary-row"><span>Access level</span><b>{user?.role === "admin" ? "System administrator" : user?.role === "manager" ? "Project manager" : user?.role_name || "Standard user"}</b></div></section>
-      <section className="panel profile-form-panel"><div className="panel-heading"><div><h3>Account settings</h3><p>Confirm your current password to save changes.</p></div></div>
+      <div className="profile-edit-sections"><ReportProfileForm key={user.id} user={user} onUpdated={onUpdated}/><section className="panel profile-form-panel"><div className="panel-heading"><div><h3>Account settings</h3><p>Confirm your current password to save changes.</p></div></div>
         <form className="profile-form" onSubmit={submit}>
           <label className="field">Username<input required minLength={3} maxLength={40} pattern="[a-zA-Z0-9._-]+" value={username} onChange={e=>setUsername(e.target.value)} autoComplete="username"/><small>3-40 characters. Letters, numbers, periods, hyphens and underscores only.</small></label>
           <div className="profile-form-divider"><span>CHANGE PASSWORD</span><small>Leave the new password fields empty to keep your current password.</small></div>
@@ -490,7 +510,7 @@ function MyProfilePage({ user, onUpdated }) {
           <div className="modal-note"><LockKeyhole size={14}/> Passwords are never displayed or written to audit logs. Changing your password will sign out other active sessions.</div>
           <div className="profile-actions"><button className="primary-button action-positive" type="submit" disabled={saving}>{saving ? <><span className="loading-dot"/> Saving changes...</> : <><ShieldCheck size={15}/> Save changes</>}</button></div>
         </form>
-      </section>
+      </section></div>
     </div>
   </section>;
 }
@@ -519,15 +539,30 @@ function AuditLogPage() {
 }
 
 function App({ user, onLogout, onUserUpdated, theme, onToggleTheme }) {
-  const allowedPages = user?.access?.pages || [];
+  const allowedPages = workflowPagesWithDocumentSteps(user?.access?.pages || []);
   const currentDate = new Date();
   const greeting = currentDate.getHours() < 12 ? "Good morning" : currentDate.getHours() < 18 ? "Good afternoon" : "Good evening";
   const todayLabel = currentDate.toLocaleDateString("en-GB", { weekday: "long", day: "2-digit", month: "short", year: "numeric" }).toUpperCase();
-  const [active, setActive] = useState(allowedPages.includes("Dashboard") ? "Dashboard" : (allowedPages[0] || "Dashboard"));
+  const [active, setActive] = useState(() => {
+    const fallback = allowedPages.includes("Dashboard") ? "Dashboard" : (allowedPages[0] || "Dashboard");
+    try {
+      const savedPage = window.localStorage.getItem(`sc-control-active-page:${user?.id || "default"}`);
+      return savedPage && (allowedPages.includes(savedPage) || (savedPage === "Team Directory" && allowedPages.includes("Team Profile"))) ? savedPage : fallback;
+    } catch {
+      return fallback;
+    }
+  });
   const [search, setSearch] = useState("");
-  const [sidebarHidden, setSidebarHidden] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [showModal, setShowModal] = useState(false);
+  const workflowProjectKey = `sc-control-workflow-project:${user?.id || "default"}`;
+  const [workflowProjectId, setWorkflowProjectId] = useState(() => {
+    try { return localStorage.getItem(workflowProjectKey) || ""; } catch { return ""; }
+  });
+  const selectWorkflowProject = id => {
+    setWorkflowProjectId(id);
+    try { localStorage.setItem(workflowProjectKey, id); } catch {}
+  };
   const [selectedProject, setSelectedProject] = useState(null);
   const [projectToDelete, setProjectToDelete] = useState(null);
   const [deletingProject, setDeletingProject] = useState(false);
@@ -536,9 +571,16 @@ function App({ user, onLogout, onUserUpdated, theme, onToggleTheme }) {
   const [projectsLoading, setProjectsLoading] = useState(true);
   const [dbError, setDbError] = useState("");
   useEffect(() => { if (!allowedPages.includes("Dashboard") && !allowedPages.includes("Projects")) { setProjects([]); setProjectsLoading(false); return; } let alive = true; fetch("/api/projects").then(async r => { if (!r.ok) throw new Error("Failed to load data from the database."); return r.json(); }).then(data => { if (alive) setProjects(Array.isArray(data.projects) ? data.projects : []); }).catch(err => { if (alive) setDbError(err.message); }).finally(() => { if (alive) setProjectsLoading(false); }); return () => { alive = false; }; }, [user?.id, allowedPages.join("|")]);
-  const visibleProjects = useMemo(() => projects.filter(p => [p.name,p.client,p.id,p.stage,p.owner].join(" ").toLowerCase().includes(search.toLowerCase())), [projects, search]);
-  const navigate = name => { if (allowedPages.includes(name)) setActive(name); setMobileOpen(false); };
-  const saveProject = async data => { try { const response = await fetch("/api/projects", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(data)}); const result = await response.json(); if (!response.ok) throw new Error(result.error || "Failed to save project."); setProjects(prev => [result.project, ...prev]); setActive("Projects"); setSearch(""); setDbError(""); } catch (err) { alert(err.message || "Unable to save data."); } };
+  const visibleProjects = useMemo(() => projects.filter(p => [p.name,p.client,p.id,p.project_code,p.service_name,p.stage,p.owner].join(" ").toLowerCase().includes(search.toLowerCase())), [projects, search]);
+  const navigate = (name, projectId) => {
+    if (allowedPages.includes(name) || (name === "Team Directory" && allowedPages.includes("Team Profile"))) {
+      if (projectId) selectWorkflowProject(projectId);
+      setActive(name);
+    }
+    setMobileOpen(false);
+  };
+  const projectWorkflowProps = {initialProjectId:workflowProjectId, onProjectChange:selectWorkflowProject, navigate, allowedPages};
+  const saveProject = async data => { const response = await fetch("/api/projects", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(data)}); const result = await response.json(); if (!response.ok) throw new Error(result.error || "Failed to save project."); setProjects(prev => [result.project, ...prev]); setActive("Projects"); setSearch(""); setDbError(""); return { ...result.project, torExtractedText: result.torExtractedText || "", torExtraction: result.torExtraction || null }; };
   const requestDeleteProject = project => {if(user?.role!=="admin")return;setDeleteError("");setProjectToDelete(project);};
   const confirmDeleteProject = async () => {
     const project=projectToDelete;
@@ -554,13 +596,22 @@ function App({ user, onLogout, onUserUpdated, theme, onToggleTheme }) {
       setProjectToDelete(null);
     }catch(error){setDeleteError(error.message||"Could not delete this project.");}finally{setDeletingProject(false);}
   };
-  const subtitle = active === "Dashboard" ? "Your team's security engagements, at a glance." : active === "Projects" ? "Track every client engagement from intake to close-out." : active === "My Profile" ? "Manage your sign-in details and account security." : active === "Audit Logs" ? "Review account activity and important security events." : active === "AI Assistant" ? "Security guidance for authorized assessment work." : (workflow.find(w => w.name === active)?.desc || "Workspace preferences and access configuration.");
-  useEffect(() => { if (!allowedPages.includes(active)) setActive(allowedPages[0] || "Dashboard"); }, [active, user?.id]);
-  return <div className={sidebarHidden ? "app-shell main-sidebar-hidden" : "app-shell"}><Sidebar active={active} navigate={navigate} mobileOpen={mobileOpen} closeMobile={() => setMobileOpen(false)} sidebarHidden={sidebarHidden} onToggleSidebar={() => setSidebarHidden(hidden => !hidden)} username={user?.username} role={user?.role} roleName={user?.role_name} hasAvatar={user?.has_avatar} avatarUpdatedAt={user?.avatar_updated_at} allowedPages={allowedPages}/><main className="main-area">
-    <Topbar title={active} subtitle={subtitle} search={search} setSearch={setSearch} navigate={navigate} onCreate={() => setShowModal(true)} canCreate={active === "Projects" && allowedPages.includes("Projects") && !!user?.access?.canCreateProjects} onMobileMenu={() => setMobileOpen(true)} onLogout={onLogout} username={user?.username} hasAvatar={user?.has_avatar} avatarUpdatedAt={user?.avatar_updated_at} theme={theme} onToggleTheme={onToggleTheme}/>
+  const subtitle = active === "Dashboard" ? "Your team's security engagements, at a glance." : active === "Projects" ? "Track every client engagement from intake to close-out." : active === "My Profile" ? "Manage your sign-in details and account security." : active === "Audit Logs" ? "Review account activity and important security events." : active === "AI Assistant" ? "Security guidance for authorized assessment work." : active === "Team Directory" ? "Manage reusable staff profiles and qualifications." : (workflow.find(w => w.name === active)?.desc || "Workspace preferences and access configuration.");
+  useEffect(() => {
+    const fallback = allowedPages.includes("Dashboard") ? "Dashboard" : (allowedPages[0] || "Dashboard");
+    if (!allowedPages.includes(active) && !(active === "Team Directory" && allowedPages.includes("Team Profile"))) {
+      setActive(fallback);
+      return;
+    }
+    try {
+      window.localStorage.setItem(`sc-control-active-page:${user?.id || "default"}`, active);
+    } catch {}
+  }, [active, user?.id, allowedPages.join("|")]);
+  return <div className="app-shell"><Sidebar active={active} navigate={navigate} mobileOpen={mobileOpen} closeMobile={() => setMobileOpen(false)} username={user?.username} role={user?.role} roleName={user?.role_name} hasAvatar={user?.has_avatar} avatarUpdatedAt={user?.avatar_updated_at} allowedPages={allowedPages}/><main className="main-area">
+    <Topbar title={active === "Team Directory" ? "Team Profile" : active} subtitle={subtitle} search={search} setSearch={setSearch} navigate={navigate} onMobileMenu={() => setMobileOpen(true)} onLogout={onLogout} username={user?.username} hasAvatar={user?.has_avatar} avatarUpdatedAt={user?.avatar_updated_at} theme={theme} onToggleTheme={onToggleTheme}/>
     {dbError && <div className="db-warning"><LockKeyhole size={14}/>{dbError}</div>}
     <div className="content">
-      {active === "My Profile" ? <MyProfilePage user={user} onUpdated={onUserUpdated}/> : active === "Settings" && (allowedPages.includes("Settings")) ? <AdminAccessPage currentUserId={user?.id} role={user?.role}/> : active === "Audit Logs" && user?.access?.pages?.includes("Audit Logs") ? <AuditLogPage /> : active === "AI Assistant" && allowedPages.includes("AI Assistant") ? <AIAssistantPage /> : active === "Dashboard" ? <>
+      {active === "My Profile" ? <MyProfilePage user={user} onUpdated={onUserUpdated}/> : active === "Settings" && (allowedPages.includes("Settings")) ? <AdminAccessPage currentUserId={user?.id} role={user?.role}/> : active === "Audit Logs" && user?.access?.pages?.includes("Audit Logs") ? <AuditLogPage /> : active === "AI Assistant" && allowedPages.includes("AI Assistant") ? <AIAssistantPage /> : active === "Team Directory" && allowedPages.includes("Team Profile") ? <TeamProfileWorkspace reportProfile={user.reportProfile} navigate={navigate} allowedPages={allowedPages}/> : active === "Dashboard" ? <>
         <div className="welcome-row"><div><div className="eyebrow-line"><i/> INTERNAL WORKSPACE <span>/</span> {todayLabel}</div><h2>{greeting}, {user?.username || "there"} <span>✳</span></h2><p>Here's what's happening across your engagements today.</p></div><button className="outline-button" onClick={() => navigate("Projects")}><Activity size={15}/> View all projects <ChevronRight size={14}/></button></div>
         <div className="stats-grid"><StatCard label="Active projects" value="—" change="No data" note="Awaiting project records" icon={BriefcaseBusiness} tone="mint"/><StatCard label="Tasks in progress" value="—" change="No data" note="Awaiting task workflow" icon={Zap} tone="blue"/><StatCard label="Pending reviews" value="—" change="No data" note="Awaiting review records" icon={Clock3} tone="amber" caution/><StatCard label="Completed this month" value="—" change="No data" note="Awaiting completed records" icon={ShieldCheck} tone="violet"/></div>
         <div className="section-title"><div><h3>SC Workflow</h3><p>Your eight core delivery modules</p></div><button className="text-button" onClick={() => navigate("Projects")}>View projects <ArrowUpRight size={14}/></button></div>
@@ -571,17 +622,49 @@ function App({ user, onLogout, onUserUpdated, theme, onToggleTheme }) {
           </div>
         </div>
       </> : active === "Projects" ? <>
-        <div className="welcome-row projects-welcome"><div><div className="eyebrow-line"><i/> ENGAGEMENT TRACKER</div><h2>Projects</h2><p>Manage engagements across all eight SC workflow stages.</p></div>{allowedPages.includes("Projects") && user?.access?.canCreateProjects && <button className="primary-button" onClick={() => setShowModal(true)}><Plus size={15}/> New project</button>}</div>
+        <div className="welcome-row projects-welcome"><div><div className="eyebrow-line"><i/> ENGAGEMENT TRACKER</div><h2>Projects</h2><p>Manage engagements across the SC workflow.</p></div>{allowedPages.includes("Projects") && user?.access?.canCreateProjects && <button className="primary-button action-positive" onClick={() => setShowModal(true)}><Plus size={15}/> New project</button>}</div>
         <div className="stats-grid compact-stats"><StatCard label="Total projects" value={String(projects.length).padStart(2,"0")} change="All stages" note="in this workspace" icon={BriefcaseBusiness} tone="mint"/><StatCard label="In progress" value={String(projects.filter(p => p.status === "In progress").length).padStart(2,"0")} change="Active" note="currently underway" icon={Activity} tone="blue"/><StatCard label="In review" value={String(projects.filter(p => p.status === "Review").length).padStart(2,"0")} change="Attention" note="awaiting review" icon={Clock3} tone="amber" caution/><StatCard label="Planning" value={String(projects.filter(p => p.status === "Planning").length).padStart(2,"0")} change="Upcoming" note="not yet underway" icon={CalendarDays} tone="violet"/></div>
         <section className="panel all-projects"><div className="panel-heading"><div><h3>All engagements</h3><p>Search project name, client, ID or workflow stage.</p></div><label className="table-search"><Search size={14}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Filter projects"/></label></div><ProjectTable projects={visibleProjects} onOpen={setSelectedProject} onDelete={user?.role==="admin"?requestDeleteProject:undefined} loading={projectsLoading}/></section>
-      </> : active === "Manload" ? <PlanningWorkspace mode="setup" userId={user?.id} userRole={user?.role} allowedPages={allowedPages} navigate={navigate}/> : active === "Proposal" ? <PlanningWorkspace mode="proposal" userId={user?.id} userRole={user?.role} allowedPages={allowedPages} navigate={navigate}/> : active === "Kick-off" ? <PlanningWorkspace mode="kickoff" userId={user?.id} userRole={user?.role} allowedPages={allowedPages} navigate={navigate}/> : active === "Audit Report" && allowedPages.includes("Audit Report") ? <AuditWorkspace /> : active === "Audit Checklist" && allowedPages.includes("Audit Checklist") ? <ComplianceAssessment projects={projects}/> : active === "Close Meeting" ? <ProjectDocumentsWorkspace mode="close" userId={user?.id} userRole={user?.role}/> : active === "Policy" ? <ProjectDocumentsWorkspace mode="policy" userId={user?.id} userRole={user?.role}/> : <ModulePage name={active} />}
+      </> : active === "Manload" ? <PlanningWorkspace key="setup" {...projectWorkflowProps} mode="setup" reportProfile={user.reportProfile} userId={user?.id} userRole={user?.role}/> : active === "Proposal" ? <PlanningWorkspace key="proposal" {...projectWorkflowProps} mode="proposal" userId={user?.id} userRole={user?.role}/> : active === "Team Profile" && allowedPages.includes("Team Profile") ? <PlanningWorkspace key="team-profile-project" {...projectWorkflowProps} mode="team_profile" userId={user?.id} userRole={user?.role}/> : active === "Kick-off" ? <PlanningWorkspace key="kickoff" {...projectWorkflowProps} mode="kickoff" userId={user?.id} userRole={user?.role}/> : active === "Audit Report" && allowedPages.includes("Audit Report") ? <AuditWorkspace {...projectWorkflowProps} /> : active === "Audit Plan" ? <ProjectDocumentsWorkspace key="audit-plan" {...projectWorkflowProps} mode="audit_plan" userId={user?.id} userRole={user?.role}/> : active === "CAR" ? <ProjectDocumentsWorkspace key="car" {...projectWorkflowProps} mode="car" userId={user?.id} userRole={user?.role}/> : active === "Audit Checklist" && allowedPages.includes("Audit Checklist") ? <ComplianceAssessment projects={projects} {...projectWorkflowProps} /> : active === "Close Meeting" ? <ProjectDocumentsWorkspace key="close" {...projectWorkflowProps} mode="close" userId={user?.id} userRole={user?.role}/> : active === "Policy" ? <ProjectDocumentsWorkspace key="policy" {...projectWorkflowProps} mode="policy" userId={user?.id} userRole={user?.role}/> : <ModulePage name={active} />}
     </div>
     <footer className="app-footer"><span>SC CONTROL CENTER <b>·</b> UI PROTOTYPE 0.1.0</span><span><i/> Development environment <b>|</b> Built for internal use</span></footer>
   </main>
-  {showModal && <ProjectModal onClose={() => setShowModal(false)} onSave={saveProject}/>}
-  {selectedProject && <ProjectDetail project={selectedProject} onClose={() => setSelectedProject(null)}/>}
-  {projectToDelete&&<div className="modal-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget&&!deletingProject){setProjectToDelete(null);setDeleteError("");}}}><section className="modal project-delete-modal" role="dialog" aria-modal="true" aria-labelledby="delete-project-title"><div className="modal-heading"><div><small>PROJECT ADMINISTRATION</small><h2 id="delete-project-title">Delete project?</h2><p>Project “{projectToDelete.name}” ({projectToDelete.id}) will be deleted.</p></div><button className="icon-button" type="button" aria-label="Close delete confirmation" disabled={deletingProject} onClick={()=>{setProjectToDelete(null);setDeleteError("");}}><X size={17}/></button></div><div className="modal-note"><LockKeyhole size={14}/>This permanently deletes its Manload, audit, document, team, and project records.</div>{deleteError&&<div className="db-warning project-delete-error"><LockKeyhole size={14}/>{deleteError}</div>}<div className="modal-actions"><button type="button" className="secondary-button" disabled={deletingProject} onClick={()=>{setProjectToDelete(null);setDeleteError("");}}>Cancel</button><button type="button" className="primary-button project-delete-confirm" disabled={deletingProject} onClick={confirmDeleteProject}><Trash2 size={15}/>{deletingProject?"Deleting…":"Delete project"}</button></div></section></div>}
+  {showModal && <ProjectIntakeWizard onClose={() => setShowModal(false)} onSave={saveProject} allowedPages={allowedPages} onComplete={(createdProject) => { setShowModal(false); navigate("Manload", createdProject?.id); }}/>}
+  {selectedProject && <ProjectDetail onOpenStage={(stage, id) => { setSelectedProject(null); navigate(stage, id); }} project={selectedProject} onClose={() => setSelectedProject(null)} allowedPages={allowedPages}/>}
+  {projectToDelete&&<ActionDialog
+    title="Delete project?"
+    description={`“${projectToDelete.name}” will be permanently deleted along with its Manload, audit, documents and team assignments.`}
+    confirmLabel="Delete project" busyLabel="Deleting…" busy={deletingProject} intent="danger" error={deleteError}
+    onConfirm={confirmDeleteProject} onClose={()=>{setProjectToDelete(null);setDeleteError("");}}
+  />}
   </div>;
+}
+
+class RuntimeErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  componentDidCatch(error, info) {
+    console.error("SC Control Center render failure:", error, info?.componentStack || "");
+  }
+  render() {
+    if (this.state.error) {
+      return <main style={{minHeight:"100vh",background:"#080b12",color:"#edf2f8",display:"grid",placeItems:"center",padding:24,fontFamily:"system-ui,sans-serif"}}>
+        <section style={{width:"min(100%,680px)",background:"#101621",border:"1px solid #493039",borderRadius:14,padding:28}} role="alert">
+          <p style={{color:"#ff7379",fontSize:12,fontWeight:700,letterSpacing:1}}>SC CONTROL CENTER · RUNTIME ERROR</p>
+          <h1 style={{fontSize:24,margin:"10px 0"}}>The workspace could not be displayed</h1>
+          <p style={{color:"#b7c2d2",lineHeight:1.6}}>A frontend error interrupted the page. Your projects and database have not been changed. Copy the diagnostic below and share it with the developer.</p>
+          <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",background:"#080b12",padding:14,borderRadius:8,color:"#ffb3b7",fontSize:12}}>{String(this.state.error?.stack || this.state.error?.message || this.state.error)}</pre>
+          <button onClick={() => window.location.reload()} style={{background:"#d71920",color:"white",border:0,borderRadius:7,padding:"11px 16px",fontWeight:700,cursor:"pointer"}}>Reload application</button>
+        </section>
+      </main>;
+    }
+    return this.props.children;
+  }
 }
 
 function Root() {
@@ -593,6 +676,7 @@ function Root() {
   const [authKey, setAuthKey] = useState(0);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.documentElement.style.colorScheme = theme;
@@ -602,6 +686,7 @@ function Root() {
   const logout = async () => {
     if (loggingOut) return;
     setLoggingOut(true);
+    setLogoutError("");
     try {
       const response = await fetch("/api/auth/logout", {method:"POST"});
       if (!response.ok) throw new Error("Sign out failed. Please try again.");
@@ -610,18 +695,27 @@ function Root() {
       setShowLogoutConfirm(false);
       window.location.reload();
     } catch (error) {
-      window.alert(error.message || "Sign out failed. Please try again.");
+      setLogoutError(error.message || "Sign out failed. Please try again.");
     } finally {
       setLoggingOut(false);
     }
   };
   return <>
-    <AuthGate key={authKey} onAuthenticated={setSession} theme={theme} onToggleTheme={toggleTheme}>{session ? <App user={{...session.user,access:session.access}} onLogout={() => setShowLogoutConfirm(true)} onUserUpdated={setSession} theme={theme} onToggleTheme={toggleTheme}/> : <SessionApp onSession={setSession}/>}</AuthGate>
-    {showLogoutConfirm && session && <div className="modal-backdrop logout-confirm-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!loggingOut)setShowLogoutConfirm(false)}}><section className="modal logout-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="logout-confirm-title"><div className="logout-confirm-icon"><LogOut size={22}/></div><div className="modal-heading logout-confirm-heading"><div><small>SC CONTROL CENTER</small><h2 id="logout-confirm-title">Sign out</h2><p>Are you sure you want to sign out?</p></div><button type="button" className="icon-button" aria-label="Cancel sign out" disabled={loggingOut} onClick={()=>setShowLogoutConfirm(false)}><X size={17}/></button></div><div className="modal-actions"><button type="button" className="secondary-button" disabled={loggingOut} onClick={()=>setShowLogoutConfirm(false)}>Cancel</button><button type="button" className="primary-button logout-confirm-button" disabled={loggingOut} onClick={logout}><LogOut size={15}/>{loggingOut?"Signing out…":"Sign out"}</button></div></section></div>}
+    <AuthGate key={authKey} onAuthenticated={setSession} theme={theme} onToggleTheme={toggleTheme}>{session ? <App user={{...session.user,access:session.access}} onLogout={() => {setLogoutError("");setShowLogoutConfirm(true);}} onUserUpdated={setSession} theme={theme} onToggleTheme={toggleTheme}/> : <SessionApp onSession={setSession}/>}</AuthGate>
+    {showLogoutConfirm&&session&&<ActionDialog
+      title="Sign out?" description="You’ll need to sign in again to access this workspace."
+      confirmLabel="Sign out" busyLabel="Signing out…" icon={LogOut} busy={loggingOut} error={logoutError}
+      onConfirm={logout} onClose={()=>setShowLogoutConfirm(false)}
+    />}
   </>;
 }
 function SessionApp({ onSession }) {
   useEffect(() => { fetch("/api/auth/me").then(r => r.ok ? r.json() : null).then(data => data?.user && onSession(data)).catch(() => {}); }, []);
   return null;
 }
-createRoot(document.getElementById("root")).render(<Root />);
+const rootElement = document.getElementById("root");
+if (rootElement) {
+  createRoot(rootElement).render(<RuntimeErrorBoundary><ConfirmationProvider><Root /></ConfirmationProvider></RuntimeErrorBoundary>);
+} else {
+  document.body.innerHTML = '<main style="min-height:100vh;background:#080b12;color:#fff;padding:32px;font-family:system-ui">SC Control Center could not find its application root. Please check index.html.</main>';
+}

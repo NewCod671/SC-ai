@@ -25,7 +25,7 @@ def get(db,model,key):
 
 def mode(db,assessment_id):
     settings=db.get(AssessmentAISettings,assessment_id)
-    return settings.mode if settings else 'colab'
+    return 'codex' if settings and settings.mode=='codex' else 'standard'
 
 
 def client_inputs(db,a):
@@ -428,7 +428,7 @@ def add_feedback(db,assessment_id,body):
         source=get(db,Run,body.run_id)
         if source.assessment_id!=assessment_id:raise HTTPException(404,'Run not found for assessment')
         if source.revision!=a.current_version:raise HTTPException(409,'Review the current answer revision')
-        inputs=client_inputs(db,a);skills={'colab_skill':{'version':source.skill.get('version'),'sha256':digest(source.skill)}}
+        inputs=client_inputs(db,a);skills={'standard_skill':{'version':source.skill.get('version'),'sha256':digest(source.skill)}}
     if source.assessment_id!=assessment_id:raise HTTPException(404,'Run not found for assessment')
     control=next((c for c in inputs['controls'] if c['id']==body.control_id),None)
     prediction=next((f for f in source.results if f['control_id']==body.control_id),None)

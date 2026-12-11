@@ -2,7 +2,9 @@ import hashlib
 import json
 import logging
 import os
+import re
 import time
+from urllib.parse import quote
 from uuid import uuid4
 from contextlib import asynccontextmanager
 from difflib import unified_diff
@@ -171,7 +173,7 @@ def ai_call(fn, *args):
     except ai.InferenceConfigurationError as exc:
         raise HTTPException(503, 'AI configuration missing: '+', '.join(exc.missing)+
                             '. Set these values in the project root .env, save the file, and restart the backend. '
-                            'AI_API_KEY must match Colab INFERENCE_API_KEY.') from exc
+                            'AI_API_KEY must match INFERENCE_API_KEY.') from exc
     except assessment_jobs.AssessmentCancelled:
         raise
     except question_jobs.QuestionGenerationCancelled as exc:
@@ -419,7 +421,7 @@ def delete_assessment(id: str, body: DeleteAssessmentInput, db: Session = Depend
             and_(Audit.entity_id == id, Audit.action.in_([
                 'assessment.create', 'assessment.replace', 'assessment.checklist.setup', 'question.mapping.preview', 'question.add'])),
             and_(Audit.entity_id.in_(run_ids), Audit.action == 'assessment.run'),
-            and_(Audit.entity_id.in_(evidence_ids), Audit.action == 'evidence.upload'),
+            and_(Audit.entity_id.in_(evidence_ids), Audit.action.in_(['evidence.upload', 'evidence.delete'])),
             and_(Audit.entity_id.in_(policy_ids), Audit.action == 'policy.version'))
         counts = {'audit_records': db.execute(delete(Audit).where(owned_audits)).rowcount}
         counts['run_summaries'] = db.execute(delete(RunSummary).where(RunSummary.run_id.in_(run_ids))).rowcount
@@ -851,18 +853,18 @@ def review_clause_note(id: str, body: NoteReviewInput, db: Session = Depends(get
         provider = ai_call(ai.provider)
         if isinstance(getattr(provider,'delegate',None), ai.OfflineProvider):
             raise HTTPException(422, 'Configure an HTTP or Ollama AI provider to check missing interview details')
-        colab_guidance = note_skill['instructions'] + '\n' + envelope_contract + '\n' + mapping_instruction + related_note_rule
-        colab_control = {k: v for k, v in control.items() if k in {'id', 'requirement'}}
-        colab_control['related_saved_notes'] = related
+        provider_guidance = note_skill['instructions'] + '\n' + envelope_contract + '\n' + mapping_instruction + related_note_rule
+        provider_control = {k: v for k, v in control.items() if k in {'id', 'requirement'}}
+        provider_control['related_saved_notes'] = related
         if grading_examples:
-            colab_control['grading_examples'] = grading_examples
+            provider_control['grading_examples'] = grading_examples
         if control_guidance:
-            colab_control['standard_guidance'] = control_guidance
-        payload = {'controls':[colab_control], 'answers':{control['id']:answer}, 'context':context, 'note_review_mode':True,
+            provider_control['standard_guidance'] = control_guidance
+        payload = {'controls':[provider_control], 'answers':{control['id']:answer}, 'context':context, 'note_review_mode':True,
                    'standard':std_meta, 'questions':scoped_questions, 'evidence':[], 'policies':[],
                    'assessment_basis':assessment_policy.SC_ANSWERS, **({'standard_knowledge': scoped_kb} if scoped_kb is not None else {}),
-                   'skill':{'name':note_skill['name'],'version':note_skill['version'],'instructions':colab_guidance,
-                            'review_procedure':colab_guidance}}
+                   'skill':{'name':note_skill['name'],'version':note_skill['version'],'instructions':provider_guidance,
+                            'review_procedure':provider_guidance}}
         findings = ai_call(provider.assess, payload)
         if len(findings) != 1 or findings[0]['control_id'] != control['id']:
             raise HTTPException(502, 'AI did not return a review for the selected control')
@@ -956,7 +958,7 @@ async def upload_evidence(id: str, control_id: str = Form(...), file: UploadFile
     a = obj(db, Assessment, id)
     if control_id not in {c['id'] for c in obj(db, Standard, a.standard_id).controls}:
         raise HTTPException(422, 'Unknown control ID')
-    data = await file_bytes(file, {'.txt','.md','.csv','.pdf','.png','.jpg','.jpeg'})
+    data = await file_bytes(file, {'.txt','.md','.csv','.pdf','.png','.jpg','.jpeg','.docx','.xlsx','.pptx'})
     suffix = PurePath(file.filename).suffix.lower()
     text = ''
     if suffix in {'.txt','.md','.csv'}:
@@ -970,7 +972,12 @@ async def upload_evidence(id: str, control_id: str = Form(...), file: UploadFile
             raise HTTPException(422, 'Unsupported control characters in evidence') from exc
         if len(text) > 200000:
             raise HTTPException(422, 'Invalid text or more than 200000 characters')
-    elif suffix == '.pdf' and not data.startswith(b'%PDF-') or suffix == '.png' and not data.startswith(b'\x89PNG\r\n\x1a\n') or suffix in {'.jpg','.jpeg'} and not data.startswith(b'\xff\xd8\xff'):
+    elif (
+        suffix == '.pdf' and not data.startswith(b'%PDF-')
+        or suffix == '.png' and not data.startswith(b'\x89PNG\r\n\x1a\n')
+        or suffix in {'.jpg','.jpeg'} and not data.startswith(b'\xff\xd8\xff')
+        or suffix in {'.docx','.xlsx','.pptx'} and not data.startswith(b'PK\x03\x04')
+    ):
         raise HTTPException(422, 'File signature does not match extension')
     e = Evidence(assessment_id=id, control_id=control_id, filename=file.filename.replace('\\','/').split('/')[-1][:255],
                  sha256=hashlib.sha256(data).hexdigest(), content=data, text=text)
@@ -986,8 +993,29 @@ def download_evidence(id: str, evidence_id: str, db: Session = Depends(get_db)):
     e = obj(db, Evidence, evidence_id)
     if e.assessment_id != id:
         raise HTTPException(404, 'Evidence not found')
-    return StreamingResponse(BytesIO(e.content), media_type='application/octet-stream',
-                             headers={'Content-Disposition': f'attachment; filename="evidence-{e.id}.bin"', 'X-Content-Type-Options': 'nosniff'})
+    suffix = PurePath(e.filename).suffix.lower() or '.bin'
+    safe_ascii = re.sub(r'[^A-Za-z0-9._-]', '_', e.filename).strip('._')
+    if not safe_ascii or not safe_ascii.lower().endswith(suffix):
+        safe_ascii = f'evidence-{e.id}{suffix}'
+    return StreamingResponse(
+        BytesIO(e.content),
+        media_type='application/octet-stream',
+        headers={
+            'Content-Disposition': f'attachment; filename="{safe_ascii}"; filename*=UTF-8\'\'{quote(e.filename)}',
+            'X-Content-Type-Options': 'nosniff',
+        },
+    )
+
+@app.delete('/api/assessments/{id}/evidence/{evidence_id}')
+def delete_evidence(id: str, evidence_id: str, db: Session = Depends(get_db)):
+    obj(db, Assessment, id)
+    e = obj(db, Evidence, evidence_id)
+    if e.assessment_id != id:
+        raise HTTPException(404, 'Evidence not found')
+    db.delete(e)
+    audit(db, 'evidence.delete', e.id, {'assessment_id': id, 'control_id': e.control_id, 'filename': e.filename})
+    commit(db)
+    return {'deleted': evidence_id}
 
 @app.get('/api/assessments/{id}/policies')
 def policies(id: str, db: Session = Depends(get_db)):

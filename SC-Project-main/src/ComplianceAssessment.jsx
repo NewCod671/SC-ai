@@ -15,10 +15,10 @@ async function api(path, options = {}) {
   return data;
 }
 
-export default function ComplianceAssessment({ projects = [] }) {
+export default function ComplianceAssessment({ projects = [], initialProjectId = "", onProjectChange }) {
   const [standards, setStandards] = useState([]);
   const [availableProjects, setAvailableProjects] = useState(projects);
-  const [projectId, setProjectId] = useState("");
+  const [projectId, setProjectId] = useState(initialProjectId || "");
   const [previewOpen, setPreviewOpen] = useState(false);
   const [assessment, setAssessment] = useState(null);
   const [assessmentRun, setAssessmentRun] = useState(null);
@@ -29,6 +29,7 @@ export default function ComplianceAssessment({ projects = [] }) {
   const [observer, setObserver] = useState("");
   const [processingMode, setProcessingMode] = useState("codex");
   const [draft, setDraft] = useState({});
+  const [evidence, setEvidence] = useState([]);
   const [filter, setFilter] = useState("");
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(null);
@@ -47,11 +48,24 @@ export default function ComplianceAssessment({ projects = [] }) {
   }), [assessment, filter, draft]);
 
   useEffect(() => {
-    Promise.all([api("/api/compliance/standards"),api("/api/compliance/projects")]).then(([items,data])=>{setStandards(Array.isArray(items)?items:[]);setAvailableProjects(data.projects||[]);}).catch(e => setError(e.message));
+    Promise.all([api("/api/compliance/standards"),api("/api/compliance/projects")]).then(([items,data])=>{
+      const nextProjects = data.projects || [];
+      setStandards(Array.isArray(items) ? items : []);
+      setAvailableProjects(nextProjects);
+      setProjectId(current => {
+        const candidate = current || initialProjectId;
+        return candidate && nextProjects.some(p => p.id === candidate) ? candidate : "";
+      });
+    }).catch(e => setError(e.message));
   }, []);
   useEffect(() => {
+    if (initialProjectId && availableProjects.some(p => p.id === initialProjectId) && initialProjectId !== projectId) {
+      setProjectId(initialProjectId);
+    }
+  }, [initialProjectId, availableProjects]);
+  useEffect(() => {
     let active = true;
-    setPreviewOpen(false); setAssessment(null); setAssessmentRun(null); setDraft({}); setError(""); setNotice("");
+    setPreviewOpen(false); setAssessment(null); setAssessmentRun(null); setDraft({}); setEvidence([]); setError(""); setNotice("");
     if (!projectId) return () => { active = false; };
     api(`${endpoint}/assessment`).then(data => {
       if (!active) return;
@@ -60,6 +74,7 @@ export default function ComplianceAssessment({ projects = [] }) {
       if (value) {
         setDraft(toAuditNotes(value.answers || {})); setProcessingMode("codex");
         api(`${endpoint}/assessment/${value.id}/runs`).then(runs => { if (active) setAssessmentRun(runs.at(-1) || null); }).catch(() => { if (active) setError("Could not load assessment results."); });
+        api(`${endpoint}/assessment/${value.id}/evidence`).then(items => { if (active) setEvidence(Array.isArray(items) ? items : []); }).catch(() => { if (active) setEvidence([]); });
       }
       else setNotice("No assessment is linked to this project. Select a standard to create an audit checklist.");
     }).catch(e => { if (active) setError(e.message); });
@@ -76,7 +91,7 @@ export default function ComplianceAssessment({ projects = [] }) {
         context: { company: project.client, business_type: businessType.trim(), departments: departments.split(",").map(x => x.trim()).filter(Boolean), auditor: auditor.trim(), observer: observer.trim(), question_language: "en" },
         question_provider: "checklist"
       }) });
-      setAssessment(result.assessment); setDraft(toAuditNotes(result.assessment.answers || {})); setProcessingMode("codex"); setAssessmentRun(null); setNotice("Assessment created from the checklist.");
+      setAssessment(result.assessment); setDraft(toAuditNotes(result.assessment.answers || {})); setEvidence([]); setProcessingMode("codex"); setAssessmentRun(null); setNotice("Assessment created from the checklist.");
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
@@ -97,6 +112,32 @@ export default function ComplianceAssessment({ projects = [] }) {
       });
     }
     finally {setBusy(false);}
+  }
+  async function uploadEvidence(controlId, files) {
+    if (!assessment) return;
+    const uploaded = [];
+    for (const item of Array.from(files || [])) {
+      const created = await api(`${endpoint}/assessment/${assessment.id}/evidence`, {
+        method: "POST",
+        body: await item.arrayBuffer(),
+        headers: {
+          "Content-Type": "application/octet-stream",
+          "X-Control-Id": encodeURIComponent(controlId),
+          "X-Evidence-Filename": encodeURIComponent(item.name)
+        }
+      });
+      uploaded.push(created);
+    }
+    if (uploaded.length) setEvidence(current => [...current, ...uploaded]);
+  }
+  async function deleteEvidence(evidenceId) {
+    if (!assessment) return;
+    await api(`${endpoint}/assessment/${assessment.id}/evidence/${encodeURIComponent(evidenceId)}`, { method: "DELETE" });
+    setEvidence(current => current.filter(item => item.id !== evidenceId));
+  }
+  function evidenceDownloadUrl(evidenceId) {
+    if (!assessment) return "#";
+    return `${endpoint}/assessment/${assessment.id}/evidence/${encodeURIComponent(evidenceId)}/download`;
   }
   async function runAssessment(fullReassessment = false) {
     if (!assessment) return;
@@ -142,7 +183,7 @@ export default function ComplianceAssessment({ projects = [] }) {
     setBusy(true); setError("");
     try {
       let saved=assessment;
-      const dirty=JSON.stringify(draft)!==JSON.stringify(assessment.answers || {});
+      const dirty=JSON.stringify(draft)!==JSON.stringify(toAuditNotes(assessment.answers || {}));
       if(dirty){
         saved=await api(`${endpoint}/assessment/${assessment.id}/answers`,{method:"PUT",body:JSON.stringify({expected_version:assessment.current_version,answers:draft})});
         setAssessment(saved);setDraft(toAuditNotes(saved.answers || {}));
@@ -184,7 +225,7 @@ export default function ComplianceAssessment({ projects = [] }) {
     <section className="panel">
       <div className="panel-heading"><div><h3>Project and checklist</h3><p>Each assessment is linked to its project and saved in this workspace.</p></div></div>
       <div className="audit-grid three">
-        <label className="audit-field">Project<select disabled={busy} value={projectId} onChange={e=>setProjectId(e.target.value)}><option value="">Select a project</option>{availableProjects.map(p=><option key={p.id} value={p.id}>{p.name} · {p.client}</option>)}</select></label>
+        <label className="audit-field">Project<select disabled={busy} value={projectId} onChange={e=>{setProjectId(e.target.value);onProjectChange?.(e.target.value);}}><option value="">Select a project</option>{availableProjects.map(p=><option key={p.id} value={p.id}>{p.name} · {p.client}</option>)}</select></label>
         {assessment ? <div className="audit-field"><span>Standard</span><strong>{assessment.standard_name} · {assessment.standard_version}</strong></div> : <label className="audit-field">Standard<select value={standardId} onChange={e=>setStandardId(e.target.value)}><option value="">Select a standard</option>{standards.map(s=><option key={s.id} value={s.id}>{s.name} · {s.version} ({s.controls?.length || 0} controls)</option>)}</select></label>}
       </div>
       {!assessment && project && <>
@@ -199,7 +240,7 @@ export default function ComplianceAssessment({ projects = [] }) {
       </>}
     </section>
     {assessment && <>
-      <section className="panel"><div className="panel-heading"><div><h3>{assessment.name}</h3><p>{assessment.controls?.length || 0} controls · Version {assessment.current_version} · {assessment.context?.company}</p></div><div className="audit-actions"><button className="secondary-button" onClick={saveAnswers} disabled={busy}><Save size={15}/>Save</button><label className="audit-field">AI mode<select value={processingMode} disabled={busy} onChange={e=>setProcessingMode(e.target.value)}><option value="colab">Colab / configured provider</option><option value="codex">Codex CLI</option></select></label><button className="primary-button" onClick={() => runAssessment()} disabled={busy}><Play size={15}/>Assess notes</button><button type="button" className="secondary-button" onClick={() => runAssessment(true)} disabled={busy}>Recheck all</button>{progress && <button className="secondary-button" onClick={stopAssessment}><Square size={14}/>Stop</button>}<button className="secondary-button" disabled={busy} onClick={() => setPreviewOpen(true)}>View Excel</button><input ref={importInputRef} type="file" accept=".xlsx" style={{ display: "none" }} onChange={importWorkbook}/><button type="button" className="secondary-button" disabled={busy} onClick={() => importInputRef.current?.click()}><Upload size={15}/>Import Excel</button><button className="secondary-button" disabled={busy} onClick={exportWorkbook}><Download size={15}/>Export Excel</button></div></div>
+      <section className="panel"><div className="panel-heading"><div><h3>{assessment.name}</h3><p>{assessment.controls?.length || 0} controls · Version {assessment.current_version} · {assessment.context?.company}</p></div><div className="audit-actions"><button className="secondary-button" onClick={saveAnswers} disabled={busy}><Save size={15}/>Save</button><button className="primary-button" onClick={() => runAssessment()} disabled={busy}><Play size={15}/>Assess notes</button><button type="button" className="secondary-button" onClick={() => runAssessment(true)} disabled={busy}>Recheck all</button>{progress && <button className="secondary-button" onClick={stopAssessment}><Square size={14}/>Stop</button>}<button className="secondary-button" disabled={busy} onClick={() => setPreviewOpen(true)}>View Excel</button><input ref={importInputRef} type="file" accept=".xlsx" style={{ display: "none" }} onChange={importWorkbook}/><button type="button" className="secondary-button" disabled={busy} onClick={() => importInputRef.current?.click()}><Upload size={15}/>Import Excel</button><button className="secondary-button" disabled={busy} onClick={exportWorkbook}><Download size={15}/>Export Excel</button></div></div>
 
         {progress && <p role="status">Assessing {progress.completed || 0}/{progress.total || assessment.controls?.length || 0} · {progress.phase || progress.status}</p>}
         {assessmentRun && !run && <div className="notice" role="status"><div><b>Assessment results are out of date</b><p>The last run used revision {assessmentRun.revision}. Assess notes to refresh the findings and reuse eligible results.</p></div><button type="button" className="secondary-button" onClick={() => runAssessment()} disabled={busy}>Reassess changed controls</button></div>}
@@ -212,7 +253,7 @@ export default function ComplianceAssessment({ projects = [] }) {
 
         <div className="compliance-filter"><Search size={15}/><input value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Search clauses or audit notes"/></div>
         {previewOpen && <ExcelPreview load={api} key={`${assessment.id}:${assessment.current_version}`} url={`${endpoint}/assessment/${assessment.id}/${run?.processing_mode === "codex" ? `agent-runs/${encodeURIComponent(run.id)}/preview` : "preview"}`} onClose={() => setPreviewOpen(false)}/>}
-        <ClauseReview key={assessment.id} controls={controls} draft={draft} busy={busy} run={assessmentRun} runIsCurrent={Boolean(run)} revision={assessment.current_version} processingMode={processingMode} savedAnswers={assessment.answers} onReviewNote={reviewNote} onAnswer={(id, text) => { setDraft(current => ({...current, [id]: {...(current[id] || {status:"unanswered"}), text}})); }}/>
+        <ClauseReview key={assessment.id} controls={controls} draft={draft} busy={busy} run={assessmentRun} runIsCurrent={Boolean(run)} revision={assessment.current_version} processingMode={processingMode} savedAnswers={assessment.answers} evidence={evidence} onUploadEvidence={uploadEvidence} onDeleteEvidence={deleteEvidence} evidenceDownloadUrl={evidenceDownloadUrl} onReviewNote={reviewNote} onAnswer={(id, text) => { setDraft(current => ({...current, [id]: {...(current[id] || {status:"unanswered"}), text}})); }}/>
       </section>
     </>}
   </section>;

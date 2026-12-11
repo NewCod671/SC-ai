@@ -62,7 +62,7 @@ def question_mapping(request, text, controls, context, skill, departments, answe
             if not isinstance(code,str) or not code.startswith('codex_'):
                 code = failure_code(exc, stage)
             if code == 'gateway_http_404':
-                hint = ' Check AI_BASE_URL is the ngrok tunnel root (no /infer suffix), the tunnel forwards to Colab port 9000, and /health is served by that gateway.'
+                hint = ' Check AI_BASE_URL is the gateway root (no /infer suffix) and /health is served by that gateway.'
             elif code == 'gateway_http_422':
                 hint = ' Upload/restart the latest inference/server.py; /health supported_operations must include map_question.'
             else:

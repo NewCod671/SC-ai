@@ -5,7 +5,12 @@
   background: #f3f5f8;
   --bg: #f3f5f8;
   --panel: #ffffff;
+  --panel-soft: #f5f7fa;
+  --surface: #f3f5f8;
   --border: #dce2e9;
+  --line: #dce2e9;
+  --text: #202938;
+  --text-muted: #687486;
   --muted: #687486;
   --accent: #d71920;
   --blue: #d71920;
@@ -384,3 +389,61 @@
   :root[data-theme="light"] .modal,
   :root[data-theme="light"] .auth-card { transition: background-color .18s ease, color .18s ease, border-color .18s ease; }
 }
+
+/* Project Dossier and Intake Wizard light-mode overrides. */
+:root[data-theme="light"] .project-dossier-workspace { background: #f8fafc; border-color: #dce2e9; }
+:root[data-theme="light"] .project-dossier-heading h3 { color: #202938; }
+:root[data-theme="light"] .project-dossier-heading p,
+:root[data-theme="light"] .project-dossier-heading > span,
+:root[data-theme="light"] .dossier-provenance,
+:root[data-theme="light"] .dossier-loading,
+:root[data-theme="light"] .dossier-save-row > small { color: #687486; }
+:root[data-theme="light"] .dossier-group h4 { color: #303b4c; }
+:root[data-theme="light"] .dossier-field { color: #566275; }
+:root[data-theme="light"] .dossier-field input,
+:root[data-theme="light"] .dossier-field select,
+:root[data-theme="light"] .dossier-field textarea { background: #ffffff; border-color: #d5dce5; color: #202938; }
+:root[data-theme="light"] .dossier-field-status { background: #eef1f5; color: #566275; }
+:root[data-theme="light"] .dossier-field-status.entered { background: #fff7e8; color: #80602b; }
+:root[data-theme="light"] .dossier-field-status.confirmed { background: #eef8f0; color: #287443; }
+:root[data-theme="light"] .dossier-field-status.suggested { background: #f3effc; color: #5b439e; }
+:root[data-theme="light"] .dossier-legacy-note { background: #fffaf0; border-color: #ead9b9; color: #69552f; }
+:root[data-theme="light"] .dossier-save-row { border-color: #e4e8ee; }
+:root[data-theme="light"] .dossier-save-notice { color: #287443; }
+
+:root[data-theme="light"] .project-intake-source,
+:root[data-theme="light"] .project-scope-summary { background: #f8fafc; border-color: #dce2e9; }
+:root[data-theme="light"] .project-intake-source-heading { color: #202938; }
+:root[data-theme="light"] .project-intake-source-heading > svg { color: #287443; }
+:root[data-theme="light"] .project-intake-source-heading small,
+:root[data-theme="light"] .project-intake-review-facts small,
+:root[data-theme="light"] .project-intake-review-scope > small,
+:root[data-theme="light"] .project-intake-consent small,
+:root[data-theme="light"] .project-scope-summary small { color: #687486; }
+:root[data-theme="light"] .project-intake-source input[type="file"],
+:root[data-theme="light"] .project-intake-source textarea { background: #ffffff; border-color: #d5dce5; color: #202938; }
+:root[data-theme="light"] .project-intake-review-facts > span,
+:root[data-theme="light"] .project-intake-review-scope,
+:root[data-theme="light"] .project-intake-consent { background: #ffffff; border-color: #dce2e9; }
+:root[data-theme="light"] .project-intake-review-facts b,
+:root[data-theme="light"] .project-intake-consent b { color: #202938; }
+:root[data-theme="light"] .project-intake-review-scope p,
+:root[data-theme="light"] .project-scope-summary p { color: #465264; }
+:root[data-theme="light"] .project-intake-file { background: #eef8f0; border-color: #c6e5ce; color: #287443; }
+:root[data-theme="light"] .project-intake-file button { color: #287443; }
+:root[data-theme="light"] .project-intake-alert { background: #fff1f1; border-color: #f3caca; color: #9b272e; }
+:root[data-theme="light"] .project-intake-success,
+:root[data-theme="light"] .project-intake-import-summary { background: #eef8f0; border-color: #c6e5ce; color: #287443; }
+:root[data-theme="light"] .project-intake-import-summary > div span { background: #dcf1e3; color: #1f5c35; }
+:root[data-theme="light"] .project-intake-import-summary > small { color: #2f7549; }
+:root[data-theme="light"] .project-intake-tor { background: #fffaf0; border-color: #ead9b9; }
+:root[data-theme="light"] .project-intake-tor-meta span { background: #ffffff; border-color: #dce2e9; color: #465264; }
+:root[data-theme="light"] .project-intake-tor-warning { color: #80602b; }
+:root[data-theme="light"] .project-intake-tor-text { border-color: #e4e8ee; color: #566275; }
+:root[data-theme="light"] .project-intake-tor-text summary { color: #202938; }
+:root[data-theme="light"] .project-intake-tor-text pre { background: #ffffff; border-color: #dce2e9; color: #303b4c; }
+:root[data-theme="light"] .project-intake-scope-warnings { background: #fffaf0; border-color: #ead9b9; }
+:root[data-theme="light"] .project-intake-scope-warnings > b { color: #69552f; }
+:root[data-theme="light"] .project-intake-scope-warnings small { color: #80602b; }
+:root[data-theme="light"] .project-tor-download { background: #ffffff; border-color: #d5dce5; color: #303b4c; }
+:root[data-theme="light"] .project-tor-download:hover { border-color: #bd1720; color: #202938; }

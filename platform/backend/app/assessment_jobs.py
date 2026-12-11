@@ -54,7 +54,7 @@ def cancel(key, assessment_id=None):
             callbacks = list(job['stops'].values())
             job['stops'].clear()
         result = {'id': str(key), 'status': job['status']}
-    # The cancel endpoint never waits on Colab or a stuck model request.
+    # The cancel endpoint never waits on a stuck model request.
     for callback in callbacks:
         _dispatch(callback)
     return result

@@ -1,0 +1,160 @@
+{
+  "version": 1,
+  "generatedFrom": "fieldRegistry.json",
+  "fields": [
+    {
+      "fieldId": "client.legal_name",
+      "dossierPath": "client.legal_name",
+      "label": "Registered legal entity",
+      "type": "string"
+    },
+    {
+      "fieldId": "client.trading_name",
+      "dossierPath": "client.trading_name",
+      "label": "Trading name",
+      "type": "string"
+    },
+    {
+      "fieldId": "client.contracting_party",
+      "dossierPath": "client.contracting_party",
+      "label": "Contracting party",
+      "type": "string"
+    },
+    {
+      "fieldId": "client.end_user",
+      "dossierPath": "client.end_user",
+      "label": "End user",
+      "type": "string"
+    },
+    {
+      "fieldId": "client.registered_address",
+      "dossierPath": "client.registered_address",
+      "label": "Registered business address",
+      "type": "string"
+    },
+    {
+      "fieldId": "client.country",
+      "dossierPath": "client.country",
+      "label": "Country of registration",
+      "type": "string"
+    },
+    {
+      "fieldId": "engagement.project_code",
+      "dossierPath": "engagement.project_code",
+      "label": "Project code",
+      "type": "string"
+    },
+    {
+      "fieldId": "engagement.standards",
+      "dossierPath": "engagement.standards",
+      "label": "Applicable standards",
+      "type": "string[]"
+    },
+    {
+      "fieldId": "engagement.certification_type",
+      "dossierPath": "engagement.certification_type",
+      "label": "Certification type",
+      "type": "enum",
+      "options": [
+        {
+          "value": "first",
+          "label": "First certification"
+        },
+        {
+          "value": "surveillance",
+          "label": "Surveillance"
+        },
+        {
+          "value": "recert",
+          "label": "Recertification"
+        }
+      ]
+    },
+    {
+      "fieldId": "engagement.service_type",
+      "dossierPath": "engagement.service_type",
+      "label": "Service type",
+      "type": "string"
+    },
+    {
+      "fieldId": "engagement.start_date",
+      "dossierPath": "engagement.start_date",
+      "label": "Start date",
+      "type": "date"
+    },
+    {
+      "fieldId": "engagement.target_date",
+      "dossierPath": "engagement.target_date",
+      "label": "Target completion date",
+      "type": "date"
+    },
+    {
+      "fieldId": "engagement.delivery_mode",
+      "dossierPath": "engagement.delivery_mode",
+      "label": "Delivery mode",
+      "type": "enum",
+      "options": [
+        {
+          "value": "onsite",
+          "label": "Onsite"
+        },
+        {
+          "value": "offsite",
+          "label": "Offsite"
+        },
+        {
+          "value": "hybrid",
+          "label": "Hybrid"
+        }
+      ]
+    },
+    {
+      "fieldId": "engagement.comms_language",
+      "dossierPath": "engagement.comms_language",
+      "label": "Communication language",
+      "type": "string"
+    },
+    {
+      "fieldId": "engagement.doc_language",
+      "dossierPath": "engagement.doc_language",
+      "label": "Document language",
+      "type": "string"
+    },
+    {
+      "fieldId": "engagement.sites",
+      "dossierPath": "engagement.sites",
+      "label": "In-scope sites",
+      "type": "string[]"
+    },
+    {
+      "fieldId": "engagement.departments",
+      "dossierPath": "engagement.departments",
+      "label": "In-scope departments / processes",
+      "type": "string[]"
+    },
+    {
+      "fieldId": "engagement.headcount",
+      "dossierPath": "engagement.headcount",
+      "label": "People in scope",
+      "type": "integer"
+    },
+    {
+      "fieldId": "engagement.primary_storage",
+      "dossierPath": "engagement.primary_storage",
+      "label": "Primary data storage",
+      "type": "string"
+    },
+    {
+      "fieldId": "engagement.third_parties",
+      "dossierPath": "engagement.third_parties",
+      "label": "Third parties / service providers",
+      "type": "string[]"
+    },
+    {
+      "fieldId": "engagement.exclusions",
+      "dossierPath": "engagement.exclusions",
+      "label": "Scope exclusions",
+      "type": "string[]"
+    }
+  ]
+}

@@ -113,7 +113,7 @@ def test_review_note_colab_mode_attaches_iso_knowledge_and_bypasses_lines_v1(db,
 
     response = main.review_clause_note(
         a['id'],
-        NoteReviewInput(expected_version=a['current_version'], control_id='4.3', text=note_text, processing_mode='colab', authorize_external=True),
+        NoteReviewInput(expected_version=a['current_version'], control_id='4.3', text=note_text, processing_mode='standard', authorize_external=True),
         db,
     )
 
@@ -387,7 +387,7 @@ def test_review_note_ollama_mode_omits_grading_rules_and_attaches_iso_knowledge(
         }).encode())
         response = main.review_clause_note(
             a['id'],
-            NoteReviewInput(expected_version=a['current_version'], control_id='4.3', text='Scope covers managed cloud hosting.', processing_mode='colab', authorize_external=True),
+            NoteReviewInput(expected_version=a['current_version'], control_id='4.3', text='Scope covers managed cloud hosting.', processing_mode='standard', authorize_external=True),
             db,
         )
         body = json.loads(opener.return_value.open.call_args.args[0].data)

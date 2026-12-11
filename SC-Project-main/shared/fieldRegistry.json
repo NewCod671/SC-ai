@@ -1,0 +1,5691 @@
+{
+  "version": 1,
+  "description": "Canonical dossier field registry and existing organization-template placeholder locations. Pending mappings are intentionally explicit and must not be inferred.",
+  "canonicalFieldCount": 21,
+  "templateCount": 4,
+  "templateTokenCount": 238,
+  "fields": {
+    "client.legal_name": {
+      "fieldId": "client.legal_name",
+      "dossierPath": "client.legal_name",
+      "storage": "clients.legal_name",
+      "type": "string",
+      "description": "Registered legal entity name; keep distinct from contracting party and end user.",
+      "mappingStatus": "mapped",
+      "documentLocations": [],
+      "label": "Registered legal entity"
+    },
+    "client.trading_name": {
+      "fieldId": "client.trading_name",
+      "dossierPath": "client.trading_name",
+      "storage": "clients.trading_name",
+      "type": "string",
+      "description": "Trading or commonly used business name.",
+      "mappingStatus": "mapped",
+      "documentLocations": [],
+      "label": "Trading name"
+    },
+    "client.contracting_party": {
+      "fieldId": "client.contracting_party",
+      "dossierPath": "client.contracting_party",
+      "storage": "clients.contracting_party",
+      "type": "string",
+      "description": "Legal entity that signs the engagement contract.",
+      "mappingStatus": "mapped",
+      "documentLocations": [],
+      "label": "Contracting party"
+    },
+    "client.end_user": {
+      "fieldId": "client.end_user",
+      "dossierPath": "client.end_user",
+      "storage": "clients.end_user",
+      "type": "string",
+      "description": "Organization receiving or using the service; may differ from contracting party.",
+      "mappingStatus": "mapped",
+      "documentLocations": [],
+      "label": "End user"
+    },
+    "client.registered_address": {
+      "fieldId": "client.registered_address",
+      "dossierPath": "client.registered_address",
+      "storage": "clients.registered_address",
+      "type": "string",
+      "description": "Registered business address.",
+      "mappingStatus": "mapped",
+      "documentLocations": [],
+      "label": "Registered business address"
+    },
+    "client.country": {
+      "fieldId": "client.country",
+      "dossierPath": "client.country",
+      "storage": "clients.country",
+      "type": "string",
+      "description": "Country of registration.",
+      "mappingStatus": "mapped",
+      "documentLocations": [],
+      "label": "Country of registration"
+    },
+    "engagement.project_code": {
+      "fieldId": "engagement.project_code",
+      "dossierPath": "engagement.project_code",
+      "storage": "engagements.project_code",
+      "type": "string",
+      "description": "Internal engagement/project code.",
+      "mappingStatus": "mapped",
+      "documentLocations": [],
+      "label": "Project code"
+    },
+    "engagement.standards": {
+      "fieldId": "engagement.standards",
+      "dossierPath": "engagement.standards",
+      "storage": "engagements.standards_json",
+      "type": "string[]",
+      "description": "Applicable management-system standards.",
+      "mappingStatus": "mapped",
+      "documentLocations": [
+        {
+          "templateKey": "internal_audit_procedure",
+          "file": "internal_audit_procedure.docx",
+          "token": "[MANAGEMENT SYSTEM STANDARDS]"
+        }
+      ],
+      "label": "Applicable standards"
+    },
+    "engagement.certification_type": {
+      "fieldId": "engagement.certification_type",
+      "dossierPath": "engagement.certification_type",
+      "storage": "engagements.certification_type",
+      "type": "enum",
+      "description": "First certification, surveillance or recertification.",
+      "mappingStatus": "mapped",
+      "documentLocations": [],
+      "label": "Certification type",
+      "options": [
+        {
+          "value": "first",
+          "label": "First certification"
+        },
+        {
+          "value": "surveillance",
+          "label": "Surveillance"
+        },
+        {
+          "value": "recert",
+          "label": "Recertification"
+        }
+      ]
+    },
+    "engagement.service_type": {
+      "fieldId": "engagement.service_type",
+      "dossierPath": "engagement.service_type",
+      "storage": "engagements.service_type",
+      "type": "string",
+      "description": "Service or engagement type.",
+      "mappingStatus": "mapped",
+      "documentLocations": [],
+      "label": "Service type"
+    },
+    "engagement.start_date": {
+      "fieldId": "engagement.start_date",
+      "dossierPath": "engagement.start_date",
+      "storage": "engagements.start_date",
+      "type": "date",
+      "description": "Engagement start date.",
+      "mappingStatus": "mapped",
+      "documentLocations": [],
+      "label": "Start date"
+    },
+    "engagement.target_date": {
+      "fieldId": "engagement.target_date",
+      "dossierPath": "engagement.target_date",
+      "storage": "engagements.target_date",
+      "type": "date",
+      "description": "Target completion date.",
+      "mappingStatus": "mapped",
+      "documentLocations": [],
+      "label": "Target completion date"
+    },
+    "engagement.delivery_mode": {
+      "fieldId": "engagement.delivery_mode",
+      "dossierPath": "engagement.delivery_mode",
+      "storage": "engagements.delivery_mode",
+      "type": "enum",
+      "description": "Onsite, offsite or hybrid delivery.",
+      "mappingStatus": "mapped",
+      "documentLocations": [],
+      "label": "Delivery mode",
+      "options": [
+        {
+          "value": "onsite",
+          "label": "Onsite"
+        },
+        {
+          "value": "offsite",
+          "label": "Offsite"
+        },
+        {
+          "value": "hybrid",
+          "label": "Hybrid"
+        }
+      ]
+    },
+    "engagement.comms_language": {
+      "fieldId": "engagement.comms_language",
+      "dossierPath": "engagement.comms_language",
+      "storage": "engagements.comms_language",
+      "type": "string",
+      "description": "Project communication language.",
+      "mappingStatus": "mapped",
+      "documentLocations": [],
+      "label": "Communication language"
+    },
+    "engagement.doc_language": {
+      "fieldId": "engagement.doc_language",
+      "dossierPath": "engagement.doc_language",
+      "storage": "engagements.doc_language",
+      "type": "string",
+      "description": "Deliverable language.",
+      "mappingStatus": "mapped",
+      "documentLocations": [],
+      "label": "Document language"
+    },
+    "engagement.sites": {
+      "fieldId": "engagement.sites",
+      "dossierPath": "engagement.sites",
+      "storage": "engagements.sites_json",
+      "type": "string[]",
+      "description": "In-scope site names and locations; street addresses need a separately confirmed mapping.",
+      "mappingStatus": "mapped",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[SITE NAME]"
+        }
+      ],
+      "label": "In-scope sites"
+    },
+    "engagement.departments": {
+      "fieldId": "engagement.departments",
+      "dossierPath": "engagement.departments",
+      "storage": "engagements.departments_json",
+      "type": "string[]",
+      "description": "In-scope departments and processes.",
+      "mappingStatus": "mapped",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[IN-SCOPE DEPARTMENT/PROCESS 1]"
+        },
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[IN-SCOPE DEPARTMENT/PROCESS 2]"
+        },
+        {
+          "templateKey": "internal_audit_procedure",
+          "file": "internal_audit_procedure.docx",
+          "token": "[IN-SCOPE DEPARTMENTS]"
+        }
+      ],
+      "label": "In-scope departments / processes"
+    },
+    "engagement.headcount": {
+      "fieldId": "engagement.headcount",
+      "dossierPath": "engagement.headcount",
+      "storage": "engagements.headcount",
+      "type": "integer",
+      "description": "Number of people in scope.",
+      "mappingStatus": "mapped",
+      "documentLocations": [],
+      "label": "People in scope"
+    },
+    "engagement.primary_storage": {
+      "fieldId": "engagement.primary_storage",
+      "dossierPath": "engagement.primary_storage",
+      "storage": "engagements.primary_storage",
+      "type": "string",
+      "description": "Primary business data storage location.",
+      "mappingStatus": "mapped",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[PRIMARY STORAGE LOCATION]"
+        }
+      ],
+      "label": "Primary data storage"
+    },
+    "engagement.third_parties": {
+      "fieldId": "engagement.third_parties",
+      "dossierPath": "engagement.third_parties",
+      "storage": "engagements.third_parties_json",
+      "type": "string[]",
+      "description": "Third parties and service providers in scope.",
+      "mappingStatus": "mapped",
+      "documentLocations": [],
+      "label": "Third parties / service providers"
+    },
+    "engagement.exclusions": {
+      "fieldId": "engagement.exclusions",
+      "dossierPath": "engagement.exclusions",
+      "storage": "engagements.exclusions_json",
+      "type": "string[]",
+      "description": "Explicit engagement scope exclusions.",
+      "mappingStatus": "mapped",
+      "documentLocations": [],
+      "label": "Scope exclusions"
+    },
+    "template.isms_manual.applicable_laws_and_regulations": {
+      "fieldId": "template.isms_manual.applicable_laws_and_regulations",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Applicable Laws And Regulations",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[APPLICABLE LAWS AND REGULATIONS]"
+        }
+      ]
+    },
+    "template.isms_manual.approval_role_1": {
+      "fieldId": "template.isms_manual.approval_role_1",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Approval Role 1",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[APPROVAL ROLE 1]"
+        }
+      ]
+    },
+    "template.isms_manual.approval_role_2": {
+      "fieldId": "template.isms_manual.approval_role_2",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Approval Role 2",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[APPROVAL ROLE 2]"
+        }
+      ]
+    },
+    "template.isms_manual.approval_role_3": {
+      "fieldId": "template.isms_manual.approval_role_3",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Approval Role 3",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[APPROVAL ROLE 3]"
+        }
+      ]
+    },
+    "template.isms_manual.approval_role_4": {
+      "fieldId": "template.isms_manual.approval_role_4",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Approval Role 4",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[APPROVAL ROLE 4]"
+        }
+      ]
+    },
+    "template.isms_manual.approved_by": {
+      "fieldId": "template.isms_manual.approved_by",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Approved By",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[APPROVED BY]"
+        }
+      ]
+    },
+    "template.isms_manual.approved_date": {
+      "fieldId": "template.isms_manual.approved_date",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Approved Date",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[APPROVED DATE]"
+        }
+      ]
+    },
+    "template.isms_manual.classification": {
+      "fieldId": "template.isms_manual.classification",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Classification",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[CLASSIFICATION]"
+        }
+      ]
+    },
+    "template.isms_manual.customer_security_requirements_tor": {
+      "fieldId": "template.isms_manual.customer_security_requirements_tor",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Customer Security Requirements / Tor",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[CUSTOMER SECURITY REQUIREMENTS / TOR]"
+        }
+      ]
+    },
+    "template.isms_manual.document_code": {
+      "fieldId": "template.isms_manual.document_code",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Document Code",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[DOCUMENT CODE]"
+        }
+      ]
+    },
+    "template.isms_manual.document_controller": {
+      "fieldId": "template.isms_manual.document_controller",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Document Controller",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[DOCUMENT CONTROLLER]"
+        }
+      ]
+    },
+    "template.isms_manual.document_group_prefix": {
+      "fieldId": "template.isms_manual.document_group_prefix",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Document Group Prefix",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[DOCUMENT GROUP PREFIX]"
+        }
+      ]
+    },
+    "template.isms_manual.document_review_frequency": {
+      "fieldId": "template.isms_manual.document_review_frequency",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Document Review Frequency",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[DOCUMENT REVIEW FREQUENCY]"
+        }
+      ]
+    },
+    "template.isms_manual.document_type_codes": {
+      "fieldId": "template.isms_manual.document_type_codes",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Document Type Codes",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[DOCUMENT TYPE CODES]"
+        }
+      ]
+    },
+    "template.isms_manual.effective_date": {
+      "fieldId": "template.isms_manual.effective_date",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Effective Date",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[EFFECTIVE DATE]"
+        }
+      ]
+    },
+    "template.isms_manual.internal_audit_frequency": {
+      "fieldId": "template.isms_manual.internal_audit_frequency",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Internal Audit Frequency",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[INTERNAL AUDIT FREQUENCY]"
+        }
+      ]
+    },
+    "template.isms_manual.isms_working_team": {
+      "fieldId": "template.isms_manual.isms_working_team",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Isms Working Team",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[ISMS WORKING TEAM]"
+        }
+      ]
+    },
+    "template.isms_manual.legal_form_and_country_of_incorporation": {
+      "fieldId": "template.isms_manual.legal_form_and_country_of_incorporation",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Legal Form And Country Of Incorporation",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[LEGAL FORM AND COUNTRY OF INCORPORATION]"
+        }
+      ]
+    },
+    "template.isms_manual.logo": {
+      "fieldId": "template.isms_manual.logo",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Logo",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[LOGO]"
+        }
+      ]
+    },
+    "template.isms_manual.management_representative": {
+      "fieldId": "template.isms_manual.management_representative",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Management Representative",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[MANAGEMENT REPRESENTATIVE]"
+        }
+      ]
+    },
+    "template.isms_manual.management_review_frequency": {
+      "fieldId": "template.isms_manual.management_review_frequency",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Management Review Frequency",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[MANAGEMENT REVIEW FREQUENCY]"
+        }
+      ]
+    },
+    "template.isms_manual.natural_and_environmental_threats": {
+      "fieldId": "template.isms_manual.natural_and_environmental_threats",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Natural And Environmental Threats",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[NATURAL AND ENVIRONMENTAL THREATS]"
+        }
+      ]
+    },
+    "template.isms_manual.next_review_date": {
+      "fieldId": "template.isms_manual.next_review_date",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Next Review Date",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[NEXT REVIEW DATE]"
+        }
+      ]
+    },
+    "template.isms_manual.organisation_name": {
+      "fieldId": "template.isms_manual.organisation_name",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Organisation Name",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[ORGANISATION NAME]"
+        }
+      ]
+    },
+    "template.isms_manual.prepared_by": {
+      "fieldId": "template.isms_manual.prepared_by",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Prepared By",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[PREPARED BY]"
+        }
+      ]
+    },
+    "template.isms_manual.prepared_date": {
+      "fieldId": "template.isms_manual.prepared_date",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Prepared Date",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[PREPARED DATE]"
+        }
+      ]
+    },
+    "template.isms_manual.reviewed_by": {
+      "fieldId": "template.isms_manual.reviewed_by",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Reviewed By",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[REVIEWED BY]"
+        }
+      ]
+    },
+    "template.isms_manual.reviewed_date": {
+      "fieldId": "template.isms_manual.reviewed_date",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Reviewed Date",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[REVIEWED DATE]"
+        }
+      ]
+    },
+    "template.isms_manual.revision": {
+      "fieldId": "template.isms_manual.revision",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Revision",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[REVISION]"
+        }
+      ]
+    },
+    "template.isms_manual.risk_assessment_frequency": {
+      "fieldId": "template.isms_manual.risk_assessment_frequency",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Risk Assessment Frequency",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[RISK ASSESSMENT FREQUENCY]"
+        }
+      ]
+    },
+    "template.isms_manual.running_number_digits": {
+      "fieldId": "template.isms_manual.running_number_digits",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Running Number Digits",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[RUNNING NUMBER DIGITS]"
+        }
+      ]
+    },
+    "template.isms_manual.site_address": {
+      "fieldId": "template.isms_manual.site_address",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Site Address",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[SITE ADDRESS]"
+        }
+      ]
+    },
+    "template.isms_manual.steering_committee": {
+      "fieldId": "template.isms_manual.steering_committee",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Steering Committee",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[STEERING COMMITTEE]"
+        }
+      ]
+    },
+    "template.isms_manual.training_records_owner": {
+      "fieldId": "template.isms_manual.training_records_owner",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Training Records Owner",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "isms_manual",
+          "file": "isms_manual.docx",
+          "token": "[TRAINING RECORDS OWNER]"
+        }
+      ]
+    },
+    "template.security_policy.access_review_frequency": {
+      "fieldId": "template.security_policy.access_review_frequency",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Access Review Frequency",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[ACCESS REVIEW FREQUENCY]"
+        }
+      ]
+    },
+    "template.security_policy.access_reviewer": {
+      "fieldId": "template.security_policy.access_reviewer",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Access Reviewer",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[ACCESS REVIEWER]"
+        }
+      ]
+    },
+    "template.security_policy.access_revocation_timeframe": {
+      "fieldId": "template.security_policy.access_revocation_timeframe",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Access Revocation Timeframe",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[ACCESS REVOCATION TIMEFRAME]"
+        }
+      ]
+    },
+    "template.security_policy.account_administrator": {
+      "fieldId": "template.security_policy.account_administrator",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Account Administrator",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[ACCOUNT ADMINISTRATOR]"
+        }
+      ]
+    },
+    "template.security_policy.additional_monitoring_use_cases": {
+      "fieldId": "template.security_policy.additional_monitoring_use_cases",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Additional Monitoring Use Cases",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[ADDITIONAL MONITORING USE CASES]"
+        }
+      ]
+    },
+    "template.security_policy.alarm_hours": {
+      "fieldId": "template.security_policy.alarm_hours",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Alarm Hours",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[ALARM HOURS]"
+        }
+      ]
+    },
+    "template.security_policy.alert_recipients": {
+      "fieldId": "template.security_policy.alert_recipients",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Alert Recipients",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[ALERT RECIPIENTS]"
+        }
+      ]
+    },
+    "template.security_policy.anti_malware_solution": {
+      "fieldId": "template.security_policy.anti_malware_solution",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Anti-Malware Solution",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[ANTI-MALWARE SOLUTION]"
+        }
+      ]
+    },
+    "template.security_policy.approved_by": {
+      "fieldId": "template.security_policy.approved_by",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Approved By",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[APPROVED BY]"
+        }
+      ]
+    },
+    "template.security_policy.approved_courier": {
+      "fieldId": "template.security_policy.approved_courier",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Approved Courier",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[APPROVED COURIER]"
+        }
+      ]
+    },
+    "template.security_policy.approved_date": {
+      "fieldId": "template.security_policy.approved_date",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Approved Date",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[APPROVED DATE]"
+        }
+      ]
+    },
+    "template.security_policy.asset_return_department": {
+      "fieldId": "template.security_policy.asset_return_department",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Asset Return Department",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[ASSET RETURN DEPARTMENT]"
+        }
+      ]
+    },
+    "template.security_policy.authorised_server_access_roles": {
+      "fieldId": "template.security_policy.authorised_server_access_roles",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Authorised Server Access Roles",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[AUTHORISED SERVER ACCESS ROLES]"
+        }
+      ]
+    },
+    "template.security_policy.authority_contact_department": {
+      "fieldId": "template.security_policy.authority_contact_department",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Authority Contact Department",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[AUTHORITY CONTACT DEPARTMENT]"
+        }
+      ]
+    },
+    "template.security_policy.awareness_accountable_position": {
+      "fieldId": "template.security_policy.awareness_accountable_position",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Awareness Accountable Position",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[AWARENESS ACCOUNTABLE POSITION]"
+        }
+      ]
+    },
+    "template.security_policy.awareness_owner": {
+      "fieldId": "template.security_policy.awareness_owner",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Awareness Owner",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[AWARENESS OWNER]"
+        }
+      ]
+    },
+    "template.security_policy.backup_media": {
+      "fieldId": "template.security_policy.backup_media",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Backup Media",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[BACKUP MEDIA]"
+        }
+      ]
+    },
+    "template.security_policy.backup_restore_test_frequency_and_scope": {
+      "fieldId": "template.security_policy.backup_restore_test_frequency_and_scope",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Backup Restore Test Frequency And Scope",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[BACKUP RESTORE TEST FREQUENCY AND SCOPE]"
+        }
+      ]
+    },
+    "template.security_policy.bcp_status_statement": {
+      "fieldId": "template.security_policy.bcp_status_statement",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Bcp Status Statement",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[BCP STATUS STATEMENT]"
+        }
+      ]
+    },
+    "template.security_policy.building_agreement": {
+      "fieldId": "template.security_policy.building_agreement",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Building Agreement",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[BUILDING AGREEMENT]"
+        }
+      ]
+    },
+    "template.security_policy.building_emergency_arrangements": {
+      "fieldId": "template.security_policy.building_emergency_arrangements",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Building Emergency Arrangements",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[BUILDING EMERGENCY ARRANGEMENTS]"
+        }
+      ]
+    },
+    "template.security_policy.building_monitoring_provider": {
+      "fieldId": "template.security_policy.building_monitoring_provider",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Building Monitoring Provider",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[BUILDING MONITORING PROVIDER]"
+        }
+      ]
+    },
+    "template.security_policy.building_owner": {
+      "fieldId": "template.security_policy.building_owner",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Building Owner",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[BUILDING OWNER]"
+        }
+      ]
+    },
+    "template.security_policy.business_continuity_arrangements": {
+      "fieldId": "template.security_policy.business_continuity_arrangements",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Business Continuity Arrangements",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[BUSINESS CONTINUITY ARRANGEMENTS]"
+        }
+      ]
+    },
+    "template.security_policy.byod_statement": {
+      "fieldId": "template.security_policy.byod_statement",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Byod Statement",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[BYOD STATEMENT]"
+        }
+      ]
+    },
+    "template.security_policy.casb_solution": {
+      "fieldId": "template.security_policy.casb_solution",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Casb Solution",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[CASB SOLUTION]"
+        }
+      ]
+    },
+    "template.security_policy.cctv_maintenance_frequency": {
+      "fieldId": "template.security_policy.cctv_maintenance_frequency",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Cctv Maintenance Frequency",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[CCTV MAINTENANCE FREQUENCY]"
+        }
+      ]
+    },
+    "template.security_policy.cctv_monitoring_statement": {
+      "fieldId": "template.security_policy.cctv_monitoring_statement",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Cctv Monitoring Statement",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[CCTV MONITORING STATEMENT]"
+        }
+      ]
+    },
+    "template.security_policy.classification_level_1": {
+      "fieldId": "template.security_policy.classification_level_1",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Classification Level 1",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[CLASSIFICATION LEVEL 1]"
+        }
+      ]
+    },
+    "template.security_policy.classification_level_2": {
+      "fieldId": "template.security_policy.classification_level_2",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Classification Level 2",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[CLASSIFICATION LEVEL 2]"
+        }
+      ]
+    },
+    "template.security_policy.classification_level_3": {
+      "fieldId": "template.security_policy.classification_level_3",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Classification Level 3",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[CLASSIFICATION LEVEL 3]"
+        }
+      ]
+    },
+    "template.security_policy.classification_level_4": {
+      "fieldId": "template.security_policy.classification_level_4",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Classification Level 4",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[CLASSIFICATION LEVEL 4]"
+        }
+      ]
+    },
+    "template.security_policy.classification_levels": {
+      "fieldId": "template.security_policy.classification_levels",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Classification Levels",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[CLASSIFICATION LEVELS]"
+        }
+      ]
+    },
+    "template.security_policy.classification": {
+      "fieldId": "template.security_policy.classification",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Classification",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[CLASSIFICATION]"
+        }
+      ]
+    },
+    "template.security_policy.cloud_approval_authority": {
+      "fieldId": "template.security_policy.cloud_approval_authority",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Cloud Approval Authority",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[CLOUD APPROVAL AUTHORITY]"
+        }
+      ]
+    },
+    "template.security_policy.cloud_workload_protection_tools": {
+      "fieldId": "template.security_policy.cloud_workload_protection_tools",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Cloud Workload Protection Tools",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[CLOUD WORKLOAD PROTECTION TOOLS]"
+        }
+      ]
+    },
+    "template.security_policy.confidentiality_declaration": {
+      "fieldId": "template.security_policy.confidentiality_declaration",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Confidentiality Declaration",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[CONFIDENTIALITY DECLARATION]"
+        }
+      ]
+    },
+    "template.security_policy.continuity_architecture": {
+      "fieldId": "template.security_policy.continuity_architecture",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Continuity Architecture",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[CONTINUITY ARCHITECTURE]"
+        }
+      ]
+    },
+    "template.security_policy.core_business_description": {
+      "fieldId": "template.security_policy.core_business_description",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Core Business Description",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[CORE BUSINESS DESCRIPTION]"
+        }
+      ]
+    },
+    "template.security_policy.core_business_systems": {
+      "fieldId": "template.security_policy.core_business_systems",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Core Business Systems",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[CORE BUSINESS SYSTEMS]"
+        }
+      ]
+    },
+    "template.security_policy.corrective_action_department": {
+      "fieldId": "template.security_policy.corrective_action_department",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Corrective Action Department",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[CORRECTIVE ACTION DEPARTMENT]"
+        }
+      ]
+    },
+    "template.security_policy.corrective_action_owner": {
+      "fieldId": "template.security_policy.corrective_action_owner",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Corrective Action Owner",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[CORRECTIVE ACTION OWNER]"
+        }
+      ]
+    },
+    "template.security_policy.critical_it_facilities": {
+      "fieldId": "template.security_policy.critical_it_facilities",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Critical It Facilities",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[CRITICAL IT FACILITIES]"
+        }
+      ]
+    },
+    "template.security_policy.critical_patch_timeline": {
+      "fieldId": "template.security_policy.critical_patch_timeline",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Critical Patch Timeline",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[CRITICAL PATCH TIMELINE]"
+        }
+      ]
+    },
+    "template.security_policy.critical_services": {
+      "fieldId": "template.security_policy.critical_services",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Critical Services",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[CRITICAL SERVICES]"
+        }
+      ]
+    },
+    "template.security_policy.data_controller_term": {
+      "fieldId": "template.security_policy.data_controller_term",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Data Controller Term",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[DATA CONTROLLER TERM]"
+        }
+      ]
+    },
+    "template.security_policy.data_subject_term": {
+      "fieldId": "template.security_policy.data_subject_term",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Data Subject Term",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[DATA SUBJECT TERM]"
+        }
+      ]
+    },
+    "template.security_policy.delivery_point": {
+      "fieldId": "template.security_policy.delivery_point",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Delivery Point",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[DELIVERY POINT]"
+        }
+      ]
+    },
+    "template.security_policy.digital_asset_location_statement": {
+      "fieldId": "template.security_policy.digital_asset_location_statement",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Digital Asset Location Statement",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[DIGITAL ASSET LOCATION STATEMENT]"
+        }
+      ]
+    },
+    "template.security_policy.disk_encryption": {
+      "fieldId": "template.security_policy.disk_encryption",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Disk Encryption",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[DISK ENCRYPTION]"
+        }
+      ]
+    },
+    "template.security_policy.document_code": {
+      "fieldId": "template.security_policy.document_code",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Document Code",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[DOCUMENT CODE]"
+        }
+      ]
+    },
+    "template.security_policy.effective_date": {
+      "fieldId": "template.security_policy.effective_date",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Effective Date",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[EFFECTIVE DATE]"
+        }
+      ]
+    },
+    "template.security_policy.emergency_release_test_frequency": {
+      "fieldId": "template.security_policy.emergency_release_test_frequency",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Emergency Release Test Frequency",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[EMERGENCY RELEASE TEST FREQUENCY]"
+        }
+      ]
+    },
+    "template.security_policy.encryption_approver": {
+      "fieldId": "template.security_policy.encryption_approver",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Encryption Approver",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[ENCRYPTION APPROVER]"
+        }
+      ]
+    },
+    "template.security_policy.endpoint_control_mechanism": {
+      "fieldId": "template.security_policy.endpoint_control_mechanism",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Endpoint Control Mechanism",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[ENDPOINT CONTROL MECHANISM]"
+        }
+      ]
+    },
+    "template.security_policy.enhanced_screening_checks": {
+      "fieldId": "template.security_policy.enhanced_screening_checks",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Enhanced Screening Checks",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[ENHANCED SCREENING CHECKS]"
+        }
+      ]
+    },
+    "template.security_policy.environmental_record_retention": {
+      "fieldId": "template.security_policy.environmental_record_retention",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Environmental Record Retention",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[ENVIRONMENTAL RECORD RETENTION]"
+        }
+      ]
+    },
+    "template.security_policy.equipment_hosting_statement": {
+      "fieldId": "template.security_policy.equipment_hosting_statement",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Equipment Hosting Statement",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[EQUIPMENT HOSTING STATEMENT]"
+        }
+      ]
+    },
+    "template.security_policy.equipment_insurance_statement": {
+      "fieldId": "template.security_policy.equipment_insurance_statement",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Equipment Insurance Statement",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[EQUIPMENT INSURANCE STATEMENT]"
+        }
+      ]
+    },
+    "template.security_policy.exit_clearance_teams": {
+      "fieldId": "template.security_policy.exit_clearance_teams",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Exit Clearance Teams",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[EXIT CLEARANCE TEAMS]"
+        }
+      ]
+    },
+    "template.security_policy.file_system_permission_model": {
+      "fieldId": "template.security_policy.file_system_permission_model",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "File System Permission Model",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[FILE SYSTEM PERMISSION MODEL]"
+        }
+      ]
+    },
+    "template.security_policy.hosting_cloud_provider": {
+      "fieldId": "template.security_policy.hosting_cloud_provider",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Hosting / Cloud Provider",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[HOSTING / CLOUD PROVIDER]"
+        }
+      ]
+    },
+    "template.security_policy.hr_contact": {
+      "fieldId": "template.security_policy.hr_contact",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Hr Contact",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[HR CONTACT]"
+        }
+      ]
+    },
+    "template.security_policy.incident_analyst_position": {
+      "fieldId": "template.security_policy.incident_analyst_position",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Incident Analyst Position",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[INCIDENT ANALYST POSITION]"
+        }
+      ]
+    },
+    "template.security_policy.incident_contact_role": {
+      "fieldId": "template.security_policy.incident_contact_role",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Incident Contact Role",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[INCIDENT CONTACT ROLE]"
+        }
+      ]
+    },
+    "template.security_policy.incident_escalation_position": {
+      "fieldId": "template.security_policy.incident_escalation_position",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Incident Escalation Position",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[INCIDENT ESCALATION POSITION]"
+        }
+      ]
+    },
+    "template.security_policy.incident_management_function": {
+      "fieldId": "template.security_policy.incident_management_function",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Incident Management Function",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[INCIDENT MANAGEMENT FUNCTION]"
+        }
+      ]
+    },
+    "template.security_policy.incident_reporting_e_mail": {
+      "fieldId": "template.security_policy.incident_reporting_e_mail",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Incident Reporting E-Mail",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[INCIDENT REPORTING E-MAIL]"
+        }
+      ]
+    },
+    "template.security_policy.incident_review_frequency": {
+      "fieldId": "template.security_policy.incident_review_frequency",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Incident Review Frequency",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[INCIDENT REVIEW FREQUENCY]"
+        }
+      ]
+    },
+    "template.security_policy.industry_group": {
+      "fieldId": "template.security_policy.industry_group",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Industry Group",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[INDUSTRY GROUP]"
+        }
+      ]
+    },
+    "template.security_policy.intellectual_property_assets": {
+      "fieldId": "template.security_policy.intellectual_property_assets",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Intellectual Property Assets",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[INTELLECTUAL PROPERTY ASSETS]"
+        }
+      ]
+    },
+    "template.security_policy.internal_audit_frequency": {
+      "fieldId": "template.security_policy.internal_audit_frequency",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Internal Audit Frequency",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[INTERNAL AUDIT FREQUENCY]"
+        }
+      ]
+    },
+    "template.security_policy.lockout_threshold": {
+      "fieldId": "template.security_policy.lockout_threshold",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Lockout Threshold",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[LOCKOUT THRESHOLD]"
+        }
+      ]
+    },
+    "template.security_policy.log_retention_period": {
+      "fieldId": "template.security_policy.log_retention_period",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Log Retention Period",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[LOG RETENTION PERIOD]"
+        }
+      ]
+    },
+    "template.security_policy.log_review_frequency": {
+      "fieldId": "template.security_policy.log_review_frequency",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Log Review Frequency",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[LOG REVIEW FREQUENCY]"
+        }
+      ]
+    },
+    "template.security_policy.log_reviewer": {
+      "fieldId": "template.security_policy.log_reviewer",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Log Reviewer",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[LOG REVIEWER]"
+        }
+      ]
+    },
+    "template.security_policy.logging_siem_tool": {
+      "fieldId": "template.security_policy.logging_siem_tool",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Logging / Siem Tool",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[LOGGING / SIEM TOOL]"
+        }
+      ]
+    },
+    "template.security_policy.logo": {
+      "fieldId": "template.security_policy.logo",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Logo",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[LOGO]"
+        }
+      ]
+    },
+    "template.security_policy.management_representative": {
+      "fieldId": "template.security_policy.management_representative",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Management Representative",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[MANAGEMENT REPRESENTATIVE]"
+        }
+      ]
+    },
+    "template.security_policy.media_disposal_owner": {
+      "fieldId": "template.security_policy.media_disposal_owner",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Media Disposal Owner",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[MEDIA DISPOSAL OWNER]"
+        }
+      ]
+    },
+    "template.security_policy.mfa_requirement": {
+      "fieldId": "template.security_policy.mfa_requirement",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Mfa Requirement",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[MFA REQUIREMENT]"
+        }
+      ]
+    },
+    "template.security_policy.minimum_password_length": {
+      "fieldId": "template.security_policy.minimum_password_length",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Minimum Password Length",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[MINIMUM PASSWORD LENGTH]"
+        }
+      ]
+    },
+    "template.security_policy.minimum_pin_length": {
+      "fieldId": "template.security_policy.minimum_pin_length",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Minimum Pin Length",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[MINIMUM PIN LENGTH]"
+        }
+      ]
+    },
+    "template.security_policy.network_administrator": {
+      "fieldId": "template.security_policy.network_administrator",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Network Administrator",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[NETWORK ADMINISTRATOR]"
+        }
+      ]
+    },
+    "template.security_policy.network_change_approver": {
+      "fieldId": "template.security_policy.network_change_approver",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Network Change Approver",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[NETWORK CHANGE APPROVER]"
+        }
+      ]
+    },
+    "template.security_policy.network_scanning_approver": {
+      "fieldId": "template.security_policy.network_scanning_approver",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Network Scanning Approver",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[NETWORK SCANNING APPROVER]"
+        }
+      ]
+    },
+    "template.security_policy.next_review_date": {
+      "fieldId": "template.security_policy.next_review_date",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Next Review Date",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[NEXT REVIEW DATE]"
+        }
+      ]
+    },
+    "template.security_policy.office_entry_control": {
+      "fieldId": "template.security_policy.office_entry_control",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Office Entry Control",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[OFFICE ENTRY CONTROL]"
+        }
+      ]
+    },
+    "template.security_policy.operational_intelligence_collector": {
+      "fieldId": "template.security_policy.operational_intelligence_collector",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Operational Intelligence Collector",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[OPERATIONAL INTELLIGENCE COLLECTOR]"
+        }
+      ]
+    },
+    "template.security_policy.operational_intelligence_sources": {
+      "fieldId": "template.security_policy.operational_intelligence_sources",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Operational Intelligence Sources",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[OPERATIONAL INTELLIGENCE SOURCES]"
+        }
+      ]
+    },
+    "template.security_policy.organisation_name": {
+      "fieldId": "template.security_policy.organisation_name",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Organisation Name",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[ORGANISATION NAME]"
+        }
+      ]
+    },
+    "template.security_policy.password_change_interval": {
+      "fieldId": "template.security_policy.password_change_interval",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Password Change Interval",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[PASSWORD CHANGE INTERVAL]"
+        }
+      ]
+    },
+    "template.security_policy.penetration_test_frequency": {
+      "fieldId": "template.security_policy.penetration_test_frequency",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Penetration Test Frequency",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[PENETRATION TEST FREQUENCY]"
+        }
+      ]
+    },
+    "template.security_policy.people_controls_owner": {
+      "fieldId": "template.security_policy.people_controls_owner",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "People Controls Owner",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[PEOPLE CONTROLS OWNER]"
+        }
+      ]
+    },
+    "template.security_policy.personal_data_inventory_owner": {
+      "fieldId": "template.security_policy.personal_data_inventory_owner",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Personal Data Inventory Owner",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[PERSONAL DATA INVENTORY OWNER]"
+        }
+      ]
+    },
+    "template.security_policy.physical_security_department": {
+      "fieldId": "template.security_policy.physical_security_department",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Physical Security Department",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[PHYSICAL SECURITY DEPARTMENT]"
+        }
+      ]
+    },
+    "template.security_policy.physical_threat_exposure_statement": {
+      "fieldId": "template.security_policy.physical_threat_exposure_statement",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Physical Threat Exposure Statement",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[PHYSICAL THREAT EXPOSURE STATEMENT]"
+        }
+      ]
+    },
+    "template.security_policy.policy_acknowledgement_form": {
+      "fieldId": "template.security_policy.policy_acknowledgement_form",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Policy Acknowledgement Form",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[POLICY ACKNOWLEDGEMENT FORM]"
+        }
+      ]
+    },
+    "template.security_policy.policy_exception_approver": {
+      "fieldId": "template.security_policy.policy_exception_approver",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Policy Exception Approver",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[POLICY EXCEPTION APPROVER]"
+        }
+      ]
+    },
+    "template.security_policy.policy_review_frequency": {
+      "fieldId": "template.security_policy.policy_review_frequency",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Policy Review Frequency",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[POLICY REVIEW FREQUENCY]"
+        }
+      ]
+    },
+    "template.security_policy.power_backup_systems": {
+      "fieldId": "template.security_policy.power_backup_systems",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Power Backup Systems",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[POWER BACKUP SYSTEMS]"
+        }
+      ]
+    },
+    "template.security_policy.prepared_by": {
+      "fieldId": "template.security_policy.prepared_by",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Prepared By",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[PREPARED BY]"
+        }
+      ]
+    },
+    "template.security_policy.prepared_date": {
+      "fieldId": "template.security_policy.prepared_date",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Prepared Date",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[PREPARED DATE]"
+        }
+      ]
+    },
+    "template.security_policy.privacy_controls_owner": {
+      "fieldId": "template.security_policy.privacy_controls_owner",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Privacy Controls Owner",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[PRIVACY CONTROLS OWNER]"
+        }
+      ]
+    },
+    "template.security_policy.privacy_regulation_owner": {
+      "fieldId": "template.security_policy.privacy_regulation_owner",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Privacy Regulation Owner",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[PRIVACY REGULATION OWNER]"
+        }
+      ]
+    },
+    "template.security_policy.privileged_access_review_frequency": {
+      "fieldId": "template.security_policy.privileged_access_review_frequency",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Privileged Access Review Frequency",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[PRIVILEGED ACCESS REVIEW FREQUENCY]"
+        }
+      ]
+    },
+    "template.security_policy.professional_association": {
+      "fieldId": "template.security_policy.professional_association",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Professional Association",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[PROFESSIONAL ASSOCIATION]"
+        }
+      ]
+    },
+    "template.security_policy.reference_time_source": {
+      "fieldId": "template.security_policy.reference_time_source",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Reference Time Source",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[REFERENCE TIME SOURCE]"
+        }
+      ]
+    },
+    "template.security_policy.remote_access_technology": {
+      "fieldId": "template.security_policy.remote_access_technology",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Remote Access Technology",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[REMOTE ACCESS TECHNOLOGY]"
+        }
+      ]
+    },
+    "template.security_policy.remote_working_statement": {
+      "fieldId": "template.security_policy.remote_working_statement",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Remote Working Statement",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[REMOTE WORKING STATEMENT]"
+        }
+      ]
+    },
+    "template.security_policy.removable_media_approver": {
+      "fieldId": "template.security_policy.removable_media_approver",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Removable Media Approver",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[REMOVABLE MEDIA APPROVER]"
+        }
+      ]
+    },
+    "template.security_policy.removable_media_rule": {
+      "fieldId": "template.security_policy.removable_media_rule",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Removable Media Rule",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[REMOVABLE MEDIA RULE]"
+        }
+      ]
+    },
+    "template.security_policy.reviewed_by": {
+      "fieldId": "template.security_policy.reviewed_by",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Reviewed By",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[REVIEWED BY]"
+        }
+      ]
+    },
+    "template.security_policy.reviewed_date": {
+      "fieldId": "template.security_policy.reviewed_date",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Reviewed Date",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[REVIEWED DATE]"
+        }
+      ]
+    },
+    "template.security_policy.revision": {
+      "fieldId": "template.security_policy.revision",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Revision",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[REVISION]"
+        }
+      ]
+    },
+    "template.security_policy.scheduled_review_frequency": {
+      "fieldId": "template.security_policy.scheduled_review_frequency",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Scheduled Review Frequency",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[SCHEDULED REVIEW FREQUENCY]"
+        }
+      ]
+    },
+    "template.security_policy.screen_lock_timeout": {
+      "fieldId": "template.security_policy.screen_lock_timeout",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Screen Lock Timeout",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[SCREEN LOCK TIMEOUT]"
+        }
+      ]
+    },
+    "template.security_policy.secure_area_access_review_frequency": {
+      "fieldId": "template.security_policy.secure_area_access_review_frequency",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Secure Area Access Review Frequency",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[SECURE AREA ACCESS REVIEW FREQUENCY]"
+        }
+      ]
+    },
+    "template.security_policy.secure_areas": {
+      "fieldId": "template.security_policy.secure_areas",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Secure Areas",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[SECURE AREAS]"
+        }
+      ]
+    },
+    "template.security_policy.secure_coding_training_frequency": {
+      "fieldId": "template.security_policy.secure_coding_training_frequency",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Secure Coding Training Frequency",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[SECURE CODING TRAINING FREQUENCY]"
+        }
+      ]
+    },
+    "template.security_policy.security_breach_analysis_department": {
+      "fieldId": "template.security_policy.security_breach_analysis_department",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Security Breach Analysis Department",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[SECURITY BREACH ANALYSIS DEPARTMENT]"
+        }
+      ]
+    },
+    "template.security_policy.security_clearance_department": {
+      "fieldId": "template.security_policy.security_clearance_department",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Security Clearance Department",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[SECURITY CLEARANCE DEPARTMENT]"
+        }
+      ]
+    },
+    "template.security_policy.security_forum_cert": {
+      "fieldId": "template.security_policy.security_forum_cert",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Security Forum / Cert",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[SECURITY FORUM / CERT]"
+        }
+      ]
+    },
+    "template.security_policy.security_officer_role": {
+      "fieldId": "template.security_policy.security_officer_role",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Security Officer Role",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[SECURITY OFFICER ROLE]"
+        }
+      ]
+    },
+    "template.security_policy.security_representative_role": {
+      "fieldId": "template.security_policy.security_representative_role",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Security Representative Role",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[SECURITY REPRESENTATIVE ROLE]"
+        }
+      ]
+    },
+    "template.security_policy.security_tool_approver": {
+      "fieldId": "template.security_policy.security_tool_approver",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Security Tool Approver",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[SECURITY TOOL APPROVER]"
+        }
+      ]
+    },
+    "template.security_policy.sensitive_data_types": {
+      "fieldId": "template.security_policy.sensitive_data_types",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Sensitive Data Types",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[SENSITIVE DATA TYPES]"
+        }
+      ]
+    },
+    "template.security_policy.siem_log_platform": {
+      "fieldId": "template.security_policy.siem_log_platform",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Siem / Log Platform",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[SIEM / LOG PLATFORM]"
+        }
+      ]
+    },
+    "template.security_policy.siem_soc_solution": {
+      "fieldId": "template.security_policy.siem_soc_solution",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Siem / Soc Solution",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[SIEM / SOC SOLUTION]"
+        }
+      ]
+    },
+    "template.security_policy.sla_parties": {
+      "fieldId": "template.security_policy.sla_parties",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Sla Parties",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[SLA PARTIES]"
+        }
+      ]
+    },
+    "template.security_policy.source_code_repository": {
+      "fieldId": "template.security_policy.source_code_repository",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Source Code Repository",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[SOURCE CODE REPOSITORY]"
+        }
+      ]
+    },
+    "template.security_policy.sso_identity_federation": {
+      "fieldId": "template.security_policy.sso_identity_federation",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Sso / Identity Federation",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[SSO / IDENTITY FEDERATION]"
+        }
+      ]
+    },
+    "template.security_policy.steering_committee": {
+      "fieldId": "template.security_policy.steering_committee",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Steering Committee",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[STEERING COMMITTEE]"
+        }
+      ]
+    },
+    "template.security_policy.strategic_intelligence_collector": {
+      "fieldId": "template.security_policy.strategic_intelligence_collector",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Strategic Intelligence Collector",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[STRATEGIC INTELLIGENCE COLLECTOR]"
+        }
+      ]
+    },
+    "template.security_policy.strategic_intelligence_sources": {
+      "fieldId": "template.security_policy.strategic_intelligence_sources",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Strategic Intelligence Sources",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[STRATEGIC INTELLIGENCE SOURCES]"
+        }
+      ]
+    },
+    "template.security_policy.supplier_management_team": {
+      "fieldId": "template.security_policy.supplier_management_team",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Supplier Management Team",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[SUPPLIER MANAGEMENT TEAM]"
+        }
+      ]
+    },
+    "template.security_policy.tactical_intelligence_collector": {
+      "fieldId": "template.security_policy.tactical_intelligence_collector",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Tactical Intelligence Collector",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[TACTICAL INTELLIGENCE COLLECTOR]"
+        }
+      ]
+    },
+    "template.security_policy.tactical_intelligence_sources": {
+      "fieldId": "template.security_policy.tactical_intelligence_sources",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Tactical Intelligence Sources",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[TACTICAL INTELLIGENCE SOURCES]"
+        }
+      ]
+    },
+    "template.security_policy.threat_intelligence_owner": {
+      "fieldId": "template.security_policy.threat_intelligence_owner",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Threat Intelligence Owner",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[THREAT INTELLIGENCE OWNER]"
+        }
+      ]
+    },
+    "template.security_policy.threat_review_meeting": {
+      "fieldId": "template.security_policy.threat_review_meeting",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Threat Review Meeting",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[THREAT REVIEW MEETING]"
+        }
+      ]
+    },
+    "template.security_policy.uat_owner": {
+      "fieldId": "template.security_policy.uat_owner",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Uat Owner",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[UAT OWNER]"
+        }
+      ]
+    },
+    "template.security_policy.va_department": {
+      "fieldId": "template.security_policy.va_department",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Va Department",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[VA DEPARTMENT]"
+        }
+      ]
+    },
+    "template.security_policy.va_frequency": {
+      "fieldId": "template.security_policy.va_frequency",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Va Frequency",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[VA FREQUENCY]"
+        }
+      ]
+    },
+    "template.security_policy.va_report_recipient": {
+      "fieldId": "template.security_policy.va_report_recipient",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Va Report Recipient",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[VA REPORT RECIPIENT]"
+        }
+      ]
+    },
+    "template.security_policy.vulnerability_management_oversight_team": {
+      "fieldId": "template.security_policy.vulnerability_management_oversight_team",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Vulnerability Management Oversight Team",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[VULNERABILITY MANAGEMENT OVERSIGHT TEAM]"
+        }
+      ]
+    },
+    "template.security_policy.waf_waap_solution": {
+      "fieldId": "template.security_policy.waf_waap_solution",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Waf/Waap Solution",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[WAF/WAAP SOLUTION]"
+        }
+      ]
+    },
+    "template.security_policy.web_filtering_method": {
+      "fieldId": "template.security_policy.web_filtering_method",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Web Filtering Method",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[WEB FILTERING METHOD]"
+        }
+      ]
+    },
+    "template.security_policy.web_filtering_owner": {
+      "fieldId": "template.security_policy.web_filtering_owner",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Web Filtering Owner",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "security_policy",
+          "file": "security_policy.docx",
+          "token": "[WEB FILTERING OWNER]"
+        }
+      ]
+    },
+    "template.internal_audit_procedure.approved_by": {
+      "fieldId": "template.internal_audit_procedure.approved_by",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Approved By",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "internal_audit_procedure",
+          "file": "internal_audit_procedure.docx",
+          "token": "[APPROVED BY]"
+        }
+      ]
+    },
+    "template.internal_audit_procedure.approved_date": {
+      "fieldId": "template.internal_audit_procedure.approved_date",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Approved Date",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "internal_audit_procedure",
+          "file": "internal_audit_procedure.docx",
+          "token": "[APPROVED DATE]"
+        }
+      ]
+    },
+    "template.internal_audit_procedure.audit_frequency": {
+      "fieldId": "template.internal_audit_procedure.audit_frequency",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Audit Frequency",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "internal_audit_procedure",
+          "file": "internal_audit_procedure.docx",
+          "token": "[AUDIT FREQUENCY]"
+        }
+      ]
+    },
+    "template.internal_audit_procedure.audit_plan_notice_period": {
+      "fieldId": "template.internal_audit_procedure.audit_plan_notice_period",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Audit Plan Notice Period",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "internal_audit_procedure",
+          "file": "internal_audit_procedure.docx",
+          "token": "[AUDIT PLAN NOTICE PERIOD]"
+        }
+      ]
+    },
+    "template.internal_audit_procedure.audit_programme_owner": {
+      "fieldId": "template.internal_audit_procedure.audit_programme_owner",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Audit Programme Owner",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "internal_audit_procedure",
+          "file": "internal_audit_procedure.docx",
+          "token": "[AUDIT PROGRAMME OWNER]"
+        }
+      ]
+    },
+    "template.internal_audit_procedure.audit_record_retention": {
+      "fieldId": "template.internal_audit_procedure.audit_record_retention",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Audit Record Retention",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "internal_audit_procedure",
+          "file": "internal_audit_procedure.docx",
+          "token": "[AUDIT RECORD RETENTION]"
+        }
+      ]
+    },
+    "template.internal_audit_procedure.audit_report_timeline": {
+      "fieldId": "template.internal_audit_procedure.audit_report_timeline",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Audit Report Timeline",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "internal_audit_procedure",
+          "file": "internal_audit_procedure.docx",
+          "token": "[AUDIT REPORT TIMELINE]"
+        }
+      ]
+    },
+    "template.internal_audit_procedure.audit_workflow_diagram": {
+      "fieldId": "template.internal_audit_procedure.audit_workflow_diagram",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Audit Workflow Diagram",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "internal_audit_procedure",
+          "file": "internal_audit_procedure.docx",
+          "token": "[AUDIT WORKFLOW DIAGRAM]"
+        }
+      ]
+    },
+    "template.internal_audit_procedure.classification": {
+      "fieldId": "template.internal_audit_procedure.classification",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Classification",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "internal_audit_procedure",
+          "file": "internal_audit_procedure.docx",
+          "token": "[CLASSIFICATION]"
+        }
+      ]
+    },
+    "template.internal_audit_procedure.document_code": {
+      "fieldId": "template.internal_audit_procedure.document_code",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Document Code",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "internal_audit_procedure",
+          "file": "internal_audit_procedure.docx",
+          "token": "[DOCUMENT CODE]"
+        }
+      ]
+    },
+    "template.internal_audit_procedure.effective_date": {
+      "fieldId": "template.internal_audit_procedure.effective_date",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Effective Date",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "internal_audit_procedure",
+          "file": "internal_audit_procedure.docx",
+          "token": "[EFFECTIVE DATE]"
+        }
+      ]
+    },
+    "template.internal_audit_procedure.internal_auditor_qualification": {
+      "fieldId": "template.internal_audit_procedure.internal_auditor_qualification",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Internal Auditor Qualification",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "internal_audit_procedure",
+          "file": "internal_audit_procedure.docx",
+          "token": "[INTERNAL AUDITOR QUALIFICATION]"
+        }
+      ]
+    },
+    "template.internal_audit_procedure.logo": {
+      "fieldId": "template.internal_audit_procedure.logo",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Logo",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "internal_audit_procedure",
+          "file": "internal_audit_procedure.docx",
+          "token": "[LOGO]"
+        }
+      ]
+    },
+    "template.internal_audit_procedure.next_review_date": {
+      "fieldId": "template.internal_audit_procedure.next_review_date",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Next Review Date",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "internal_audit_procedure",
+          "file": "internal_audit_procedure.docx",
+          "token": "[NEXT REVIEW DATE]"
+        }
+      ]
+    },
+    "template.internal_audit_procedure.organisation_name": {
+      "fieldId": "template.internal_audit_procedure.organisation_name",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Organisation Name",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "internal_audit_procedure",
+          "file": "internal_audit_procedure.docx",
+          "token": "[ORGANISATION NAME]"
+        }
+      ]
+    },
+    "template.internal_audit_procedure.prepared_by": {
+      "fieldId": "template.internal_audit_procedure.prepared_by",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Prepared By",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "internal_audit_procedure",
+          "file": "internal_audit_procedure.docx",
+          "token": "[PREPARED BY]"
+        }
+      ]
+    },
+    "template.internal_audit_procedure.prepared_date": {
+      "fieldId": "template.internal_audit_procedure.prepared_date",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Prepared Date",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "internal_audit_procedure",
+          "file": "internal_audit_procedure.docx",
+          "token": "[PREPARED DATE]"
+        }
+      ]
+    },
+    "template.internal_audit_procedure.reviewed_by": {
+      "fieldId": "template.internal_audit_procedure.reviewed_by",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Reviewed By",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "internal_audit_procedure",
+          "file": "internal_audit_procedure.docx",
+          "token": "[REVIEWED BY]"
+        }
+      ]
+    },
+    "template.internal_audit_procedure.reviewed_date": {
+      "fieldId": "template.internal_audit_procedure.reviewed_date",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Reviewed Date",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "internal_audit_procedure",
+          "file": "internal_audit_procedure.docx",
+          "token": "[REVIEWED DATE]"
+        }
+      ]
+    },
+    "template.internal_audit_procedure.revision": {
+      "fieldId": "template.internal_audit_procedure.revision",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Revision",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "internal_audit_procedure",
+          "file": "internal_audit_procedure.docx",
+          "token": "[REVISION]"
+        }
+      ]
+    },
+    "template.internal_audit_procedure.schedule_notice_period": {
+      "fieldId": "template.internal_audit_procedure.schedule_notice_period",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Schedule Notice Period",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "internal_audit_procedure",
+          "file": "internal_audit_procedure.docx",
+          "token": "[SCHEDULE NOTICE PERIOD]"
+        }
+      ]
+    },
+    "template.internal_audit_procedure.scheduled_review_frequency": {
+      "fieldId": "template.internal_audit_procedure.scheduled_review_frequency",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Scheduled Review Frequency",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "internal_audit_procedure",
+          "file": "internal_audit_procedure.docx",
+          "token": "[SCHEDULED REVIEW FREQUENCY]"
+        }
+      ]
+    },
+    "template.internal_audit_procedure.steering_committee": {
+      "fieldId": "template.internal_audit_procedure.steering_committee",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Steering Committee",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "internal_audit_procedure",
+          "file": "internal_audit_procedure.docx",
+          "token": "[STEERING COMMITTEE]"
+        }
+      ]
+    },
+    "template.internal_audit_procedure.urgent_audit_notice_period": {
+      "fieldId": "template.internal_audit_procedure.urgent_audit_notice_period",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Urgent Audit Notice Period",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "internal_audit_procedure",
+          "file": "internal_audit_procedure.docx",
+          "token": "[URGENT AUDIT NOTICE PERIOD]"
+        }
+      ]
+    },
+    "template.user_access_procedure.access_review_frequency": {
+      "fieldId": "template.user_access_procedure.access_review_frequency",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Access Review Frequency",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "user_access_procedure",
+          "file": "user_access_procedure.docx",
+          "token": "[ACCESS REVIEW FREQUENCY]"
+        }
+      ]
+    },
+    "template.user_access_procedure.account_request_form": {
+      "fieldId": "template.user_access_procedure.account_request_form",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Account Request Form",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "user_access_procedure",
+          "file": "user_access_procedure.docx",
+          "token": "[ACCOUNT REQUEST FORM]"
+        }
+      ]
+    },
+    "template.user_access_procedure.admin_unit": {
+      "fieldId": "template.user_access_procedure.admin_unit",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Admin Unit",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "user_access_procedure",
+          "file": "user_access_procedure.docx",
+          "token": "[ADMIN UNIT]"
+        }
+      ]
+    },
+    "template.user_access_procedure.approved_by": {
+      "fieldId": "template.user_access_procedure.approved_by",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Approved By",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "user_access_procedure",
+          "file": "user_access_procedure.docx",
+          "token": "[APPROVED BY]"
+        }
+      ]
+    },
+    "template.user_access_procedure.approved_date": {
+      "fieldId": "template.user_access_procedure.approved_date",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Approved Date",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "user_access_procedure",
+          "file": "user_access_procedure.docx",
+          "token": "[APPROVED DATE]"
+        }
+      ]
+    },
+    "template.user_access_procedure.classification": {
+      "fieldId": "template.user_access_procedure.classification",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Classification",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "user_access_procedure",
+          "file": "user_access_procedure.docx",
+          "token": "[CLASSIFICATION]"
+        }
+      ]
+    },
+    "template.user_access_procedure.core_systems": {
+      "fieldId": "template.user_access_procedure.core_systems",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Core Systems",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "user_access_procedure",
+          "file": "user_access_procedure.docx",
+          "token": "[CORE SYSTEMS]"
+        }
+      ]
+    },
+    "template.user_access_procedure.desktop_support_team": {
+      "fieldId": "template.user_access_procedure.desktop_support_team",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Desktop Support Team",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "user_access_procedure",
+          "file": "user_access_procedure.docx",
+          "token": "[DESKTOP SUPPORT TEAM]"
+        }
+      ]
+    },
+    "template.user_access_procedure.document_code": {
+      "fieldId": "template.user_access_procedure.document_code",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Document Code",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "user_access_procedure",
+          "file": "user_access_procedure.docx",
+          "token": "[DOCUMENT CODE]"
+        }
+      ]
+    },
+    "template.user_access_procedure.effective_date": {
+      "fieldId": "template.user_access_procedure.effective_date",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Effective Date",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "user_access_procedure",
+          "file": "user_access_procedure.docx",
+          "token": "[EFFECTIVE DATE]"
+        }
+      ]
+    },
+    "template.user_access_procedure.infrastructure_team": {
+      "fieldId": "template.user_access_procedure.infrastructure_team",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Infrastructure Team",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "user_access_procedure",
+          "file": "user_access_procedure.docx",
+          "token": "[INFRASTRUCTURE TEAM]"
+        }
+      ]
+    },
+    "template.user_access_procedure.initial_password_delivery_method": {
+      "fieldId": "template.user_access_procedure.initial_password_delivery_method",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Initial Password Delivery Method",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "user_access_procedure",
+          "file": "user_access_procedure.docx",
+          "token": "[INITIAL PASSWORD DELIVERY METHOD]"
+        }
+      ]
+    },
+    "template.user_access_procedure.logo": {
+      "fieldId": "template.user_access_procedure.logo",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Logo",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "user_access_procedure",
+          "file": "user_access_procedure.docx",
+          "token": "[LOGO]"
+        }
+      ]
+    },
+    "template.user_access_procedure.next_review_date": {
+      "fieldId": "template.user_access_procedure.next_review_date",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Next Review Date",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "user_access_procedure",
+          "file": "user_access_procedure.docx",
+          "token": "[NEXT REVIEW DATE]"
+        }
+      ]
+    },
+    "template.user_access_procedure.organisation_name": {
+      "fieldId": "template.user_access_procedure.organisation_name",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Organisation Name",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "user_access_procedure",
+          "file": "user_access_procedure.docx",
+          "token": "[ORGANISATION NAME]"
+        }
+      ]
+    },
+    "template.user_access_procedure.personal_data_system_revocation_timing": {
+      "fieldId": "template.user_access_procedure.personal_data_system_revocation_timing",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Personal Data System Revocation Timing",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "user_access_procedure",
+          "file": "user_access_procedure.docx",
+          "token": "[PERSONAL DATA SYSTEM REVOCATION TIMING]"
+        }
+      ]
+    },
+    "template.user_access_procedure.prepared_by": {
+      "fieldId": "template.user_access_procedure.prepared_by",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Prepared By",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "user_access_procedure",
+          "file": "user_access_procedure.docx",
+          "token": "[PREPARED BY]"
+        }
+      ]
+    },
+    "template.user_access_procedure.prepared_date": {
+      "fieldId": "template.user_access_procedure.prepared_date",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Prepared Date",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "user_access_procedure",
+          "file": "user_access_procedure.docx",
+          "token": "[PREPARED DATE]"
+        }
+      ]
+    },
+    "template.user_access_procedure.request_channel": {
+      "fieldId": "template.user_access_procedure.request_channel",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Request Channel",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "user_access_procedure",
+          "file": "user_access_procedure.docx",
+          "token": "[REQUEST CHANNEL]"
+        }
+      ]
+    },
+    "template.user_access_procedure.reviewed_by": {
+      "fieldId": "template.user_access_procedure.reviewed_by",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Reviewed By",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "user_access_procedure",
+          "file": "user_access_procedure.docx",
+          "token": "[REVIEWED BY]"
+        }
+      ]
+    },
+    "template.user_access_procedure.reviewed_date": {
+      "fieldId": "template.user_access_procedure.reviewed_date",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Reviewed Date",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "user_access_procedure",
+          "file": "user_access_procedure.docx",
+          "token": "[REVIEWED DATE]"
+        }
+      ]
+    },
+    "template.user_access_procedure.revision": {
+      "fieldId": "template.user_access_procedure.revision",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Revision",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "user_access_procedure",
+          "file": "user_access_procedure.docx",
+          "token": "[REVISION]"
+        }
+      ]
+    },
+    "template.user_access_procedure.scheduled_review_frequency": {
+      "fieldId": "template.user_access_procedure.scheduled_review_frequency",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Scheduled Review Frequency",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "user_access_procedure",
+          "file": "user_access_procedure.docx",
+          "token": "[SCHEDULED REVIEW FREQUENCY]"
+        }
+      ]
+    },
+    "template.user_access_procedure.service_desk_team": {
+      "fieldId": "template.user_access_procedure.service_desk_team",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Service Desk Team",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "user_access_procedure",
+          "file": "user_access_procedure.docx",
+          "token": "[SERVICE DESK TEAM]"
+        }
+      ]
+    },
+    "template.user_access_procedure.standard_revocation_timing": {
+      "fieldId": "template.user_access_procedure.standard_revocation_timing",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "Standard Revocation Timing",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "user_access_procedure",
+          "file": "user_access_procedure.docx",
+          "token": "[STANDARD REVOCATION TIMING]"
+        }
+      ]
+    },
+    "template.user_access_procedure.user_access_matrix_names": {
+      "fieldId": "template.user_access_procedure.user_access_matrix_names",
+      "dossierPath": null,
+      "storage": null,
+      "type": "template_value",
+      "description": "User Access Matrix Names",
+      "mappingStatus": "pending_owner_mapping",
+      "documentLocations": [
+        {
+          "templateKey": "user_access_procedure",
+          "file": "user_access_procedure.docx",
+          "token": "[USER ACCESS MATRIX NAMES]"
+        }
+      ]
+    }
+  },
+  "templates": {
+    "isms_manual": {
+      "file": "isms_manual.docx",
+      "label": "ISMS Manual",
+      "tokens": [
+        {
+          "token": "[APPLICABLE LAWS AND REGULATIONS]",
+          "label": "Applicable Laws And Regulations",
+          "group": "Organization and scope",
+          "multiline": false,
+          "fieldId": "template.isms_manual.applicable_laws_and_regulations",
+          "dossierPath": null
+        },
+        {
+          "token": "[APPROVAL ROLE 1]",
+          "label": "Approval Role 1",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.isms_manual.approval_role_1",
+          "dossierPath": null
+        },
+        {
+          "token": "[APPROVAL ROLE 2]",
+          "label": "Approval Role 2",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.isms_manual.approval_role_2",
+          "dossierPath": null
+        },
+        {
+          "token": "[APPROVAL ROLE 3]",
+          "label": "Approval Role 3",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.isms_manual.approval_role_3",
+          "dossierPath": null
+        },
+        {
+          "token": "[APPROVAL ROLE 4]",
+          "label": "Approval Role 4",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.isms_manual.approval_role_4",
+          "dossierPath": null
+        },
+        {
+          "token": "[APPROVED BY]",
+          "label": "Approved By",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.isms_manual.approved_by",
+          "dossierPath": null
+        },
+        {
+          "token": "[APPROVED DATE]",
+          "label": "Approved Date",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.isms_manual.approved_date",
+          "dossierPath": null
+        },
+        {
+          "token": "[CLASSIFICATION]",
+          "label": "Classification",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.isms_manual.classification",
+          "dossierPath": null
+        },
+        {
+          "token": "[CUSTOMER SECURITY REQUIREMENTS / TOR]",
+          "label": "Customer Security Requirements / Tor",
+          "group": "Organization and scope",
+          "multiline": true,
+          "fieldId": "template.isms_manual.customer_security_requirements_tor",
+          "dossierPath": null
+        },
+        {
+          "token": "[DOCUMENT CODE]",
+          "label": "Document Code",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.isms_manual.document_code",
+          "dossierPath": null
+        },
+        {
+          "token": "[DOCUMENT CONTROLLER]",
+          "label": "Document Controller",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.isms_manual.document_controller",
+          "dossierPath": null
+        },
+        {
+          "token": "[DOCUMENT GROUP PREFIX]",
+          "label": "Document Group Prefix",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.isms_manual.document_group_prefix",
+          "dossierPath": null
+        },
+        {
+          "token": "[DOCUMENT REVIEW FREQUENCY]",
+          "label": "Document Review Frequency",
+          "group": "Audit and records",
+          "multiline": true,
+          "fieldId": "template.isms_manual.document_review_frequency",
+          "dossierPath": null
+        },
+        {
+          "token": "[DOCUMENT TYPE CODES]",
+          "label": "Document Type Codes",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.isms_manual.document_type_codes",
+          "dossierPath": null
+        },
+        {
+          "token": "[EFFECTIVE DATE]",
+          "label": "Effective Date",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.isms_manual.effective_date",
+          "dossierPath": null
+        },
+        {
+          "token": "[IN-SCOPE DEPARTMENT/PROCESS 1]",
+          "label": "In-Scope Department/Process 1",
+          "group": "Organization and scope",
+          "multiline": true,
+          "fieldId": "engagement.departments",
+          "dossierPath": "engagement.departments"
+        },
+        {
+          "token": "[IN-SCOPE DEPARTMENT/PROCESS 2]",
+          "label": "In-Scope Department/Process 2",
+          "group": "Organization and scope",
+          "multiline": true,
+          "fieldId": "engagement.departments",
+          "dossierPath": "engagement.departments"
+        },
+        {
+          "token": "[INTERNAL AUDIT FREQUENCY]",
+          "label": "Internal Audit Frequency",
+          "group": "Audit and records",
+          "multiline": true,
+          "fieldId": "template.isms_manual.internal_audit_frequency",
+          "dossierPath": null
+        },
+        {
+          "token": "[ISMS WORKING TEAM]",
+          "label": "Isms Working Team",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.isms_manual.isms_working_team",
+          "dossierPath": null
+        },
+        {
+          "token": "[LEGAL FORM AND COUNTRY OF INCORPORATION]",
+          "label": "Legal Form And Country Of Incorporation",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.isms_manual.legal_form_and_country_of_incorporation",
+          "dossierPath": null
+        },
+        {
+          "token": "[LOGO]",
+          "label": "Logo",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.isms_manual.logo",
+          "dossierPath": null
+        },
+        {
+          "token": "[MANAGEMENT REPRESENTATIVE]",
+          "label": "Management Representative",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.isms_manual.management_representative",
+          "dossierPath": null
+        },
+        {
+          "token": "[MANAGEMENT REVIEW FREQUENCY]",
+          "label": "Management Review Frequency",
+          "group": "Audit and records",
+          "multiline": true,
+          "fieldId": "template.isms_manual.management_review_frequency",
+          "dossierPath": null
+        },
+        {
+          "token": "[NATURAL AND ENVIRONMENTAL THREATS]",
+          "label": "Natural And Environmental Threats",
+          "group": "Organization and scope",
+          "multiline": true,
+          "fieldId": "template.isms_manual.natural_and_environmental_threats",
+          "dossierPath": null
+        },
+        {
+          "token": "[NEXT REVIEW DATE]",
+          "label": "Next Review Date",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.isms_manual.next_review_date",
+          "dossierPath": null
+        },
+        {
+          "token": "[ORGANISATION NAME]",
+          "label": "Organisation Name",
+          "group": "Organization and scope",
+          "multiline": false,
+          "fieldId": "template.isms_manual.organisation_name",
+          "dossierPath": null
+        },
+        {
+          "token": "[PREPARED BY]",
+          "label": "Prepared By",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.isms_manual.prepared_by",
+          "dossierPath": null
+        },
+        {
+          "token": "[PREPARED DATE]",
+          "label": "Prepared Date",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.isms_manual.prepared_date",
+          "dossierPath": null
+        },
+        {
+          "token": "[REVIEWED BY]",
+          "label": "Reviewed By",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.isms_manual.reviewed_by",
+          "dossierPath": null
+        },
+        {
+          "token": "[REVIEWED DATE]",
+          "label": "Reviewed Date",
+          "group": "Audit and records",
+          "multiline": false,
+          "fieldId": "template.isms_manual.reviewed_date",
+          "dossierPath": null
+        },
+        {
+          "token": "[REVISION]",
+          "label": "Revision",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.isms_manual.revision",
+          "dossierPath": null
+        },
+        {
+          "token": "[RISK ASSESSMENT FREQUENCY]",
+          "label": "Risk Assessment Frequency",
+          "group": "Audit and records",
+          "multiline": true,
+          "fieldId": "template.isms_manual.risk_assessment_frequency",
+          "dossierPath": null
+        },
+        {
+          "token": "[RUNNING NUMBER DIGITS]",
+          "label": "Running Number Digits",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.isms_manual.running_number_digits",
+          "dossierPath": null
+        },
+        {
+          "token": "[SITE ADDRESS]",
+          "label": "Site Address",
+          "group": "Organization and scope",
+          "multiline": false,
+          "fieldId": "template.isms_manual.site_address",
+          "dossierPath": null
+        },
+        {
+          "token": "[SITE NAME]",
+          "label": "Site Name",
+          "group": "Organization and scope",
+          "multiline": false,
+          "fieldId": "engagement.sites",
+          "dossierPath": "engagement.sites"
+        },
+        {
+          "token": "[STEERING COMMITTEE]",
+          "label": "Steering Committee",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.isms_manual.steering_committee",
+          "dossierPath": null
+        },
+        {
+          "token": "[TRAINING RECORDS OWNER]",
+          "label": "Training Records Owner",
+          "group": "Audit and records",
+          "multiline": false,
+          "fieldId": "template.isms_manual.training_records_owner",
+          "dossierPath": null
+        }
+      ]
+    },
+    "security_policy": {
+      "file": "security_policy.docx",
+      "label": "IT Security Policy",
+      "tokens": [
+        {
+          "token": "[ACCESS REVIEW FREQUENCY]",
+          "label": "Access Review Frequency",
+          "group": "Audit and records",
+          "multiline": true,
+          "fieldId": "template.security_policy.access_review_frequency",
+          "dossierPath": null
+        },
+        {
+          "token": "[ACCESS REVIEWER]",
+          "label": "Access Reviewer",
+          "group": "Audit and records",
+          "multiline": false,
+          "fieldId": "template.security_policy.access_reviewer",
+          "dossierPath": null
+        },
+        {
+          "token": "[ACCESS REVOCATION TIMEFRAME]",
+          "label": "Access Revocation Timeframe",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.access_revocation_timeframe",
+          "dossierPath": null
+        },
+        {
+          "token": "[ACCOUNT ADMINISTRATOR]",
+          "label": "Account Administrator",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.account_administrator",
+          "dossierPath": null
+        },
+        {
+          "token": "[ADDITIONAL MONITORING USE CASES]",
+          "label": "Additional Monitoring Use Cases",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.additional_monitoring_use_cases",
+          "dossierPath": null
+        },
+        {
+          "token": "[ALARM HOURS]",
+          "label": "Alarm Hours",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.alarm_hours",
+          "dossierPath": null
+        },
+        {
+          "token": "[ALERT RECIPIENTS]",
+          "label": "Alert Recipients",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.alert_recipients",
+          "dossierPath": null
+        },
+        {
+          "token": "[ANTI-MALWARE SOLUTION]",
+          "label": "Anti-Malware Solution",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.anti_malware_solution",
+          "dossierPath": null
+        },
+        {
+          "token": "[APPROVED BY]",
+          "label": "Approved By",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.security_policy.approved_by",
+          "dossierPath": null
+        },
+        {
+          "token": "[APPROVED COURIER]",
+          "label": "Approved Courier",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.approved_courier",
+          "dossierPath": null
+        },
+        {
+          "token": "[APPROVED DATE]",
+          "label": "Approved Date",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.approved_date",
+          "dossierPath": null
+        },
+        {
+          "token": "[ASSET RETURN DEPARTMENT]",
+          "label": "Asset Return Department",
+          "group": "Organization and scope",
+          "multiline": false,
+          "fieldId": "template.security_policy.asset_return_department",
+          "dossierPath": null
+        },
+        {
+          "token": "[AUTHORISED SERVER ACCESS ROLES]",
+          "label": "Authorised Server Access Roles",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.authorised_server_access_roles",
+          "dossierPath": null
+        },
+        {
+          "token": "[AUTHORITY CONTACT DEPARTMENT]",
+          "label": "Authority Contact Department",
+          "group": "Organization and scope",
+          "multiline": false,
+          "fieldId": "template.security_policy.authority_contact_department",
+          "dossierPath": null
+        },
+        {
+          "token": "[AWARENESS ACCOUNTABLE POSITION]",
+          "label": "Awareness Accountable Position",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.awareness_accountable_position",
+          "dossierPath": null
+        },
+        {
+          "token": "[AWARENESS OWNER]",
+          "label": "Awareness Owner",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.awareness_owner",
+          "dossierPath": null
+        },
+        {
+          "token": "[BACKUP MEDIA]",
+          "label": "Backup Media",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.backup_media",
+          "dossierPath": null
+        },
+        {
+          "token": "[BACKUP RESTORE TEST FREQUENCY AND SCOPE]",
+          "label": "Backup Restore Test Frequency And Scope",
+          "group": "Organization and scope",
+          "multiline": true,
+          "fieldId": "template.security_policy.backup_restore_test_frequency_and_scope",
+          "dossierPath": null
+        },
+        {
+          "token": "[BCP STATUS STATEMENT]",
+          "label": "Bcp Status Statement",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.bcp_status_statement",
+          "dossierPath": null
+        },
+        {
+          "token": "[BUILDING AGREEMENT]",
+          "label": "Building Agreement",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.building_agreement",
+          "dossierPath": null
+        },
+        {
+          "token": "[BUILDING EMERGENCY ARRANGEMENTS]",
+          "label": "Building Emergency Arrangements",
+          "group": "Roles and operating controls",
+          "multiline": true,
+          "fieldId": "template.security_policy.building_emergency_arrangements",
+          "dossierPath": null
+        },
+        {
+          "token": "[BUILDING MONITORING PROVIDER]",
+          "label": "Building Monitoring Provider",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.building_monitoring_provider",
+          "dossierPath": null
+        },
+        {
+          "token": "[BUILDING OWNER]",
+          "label": "Building Owner",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.building_owner",
+          "dossierPath": null
+        },
+        {
+          "token": "[BUSINESS CONTINUITY ARRANGEMENTS]",
+          "label": "Business Continuity Arrangements",
+          "group": "Organization and scope",
+          "multiline": true,
+          "fieldId": "template.security_policy.business_continuity_arrangements",
+          "dossierPath": null
+        },
+        {
+          "token": "[BYOD STATEMENT]",
+          "label": "Byod Statement",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.byod_statement",
+          "dossierPath": null
+        },
+        {
+          "token": "[CASB SOLUTION]",
+          "label": "Casb Solution",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.casb_solution",
+          "dossierPath": null
+        },
+        {
+          "token": "[CCTV MAINTENANCE FREQUENCY]",
+          "label": "Cctv Maintenance Frequency",
+          "group": "Audit and records",
+          "multiline": true,
+          "fieldId": "template.security_policy.cctv_maintenance_frequency",
+          "dossierPath": null
+        },
+        {
+          "token": "[CCTV MONITORING STATEMENT]",
+          "label": "Cctv Monitoring Statement",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.cctv_monitoring_statement",
+          "dossierPath": null
+        },
+        {
+          "token": "[CLASSIFICATION LEVEL 1]",
+          "label": "Classification Level 1",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.security_policy.classification_level_1",
+          "dossierPath": null
+        },
+        {
+          "token": "[CLASSIFICATION LEVEL 2]",
+          "label": "Classification Level 2",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.security_policy.classification_level_2",
+          "dossierPath": null
+        },
+        {
+          "token": "[CLASSIFICATION LEVEL 3]",
+          "label": "Classification Level 3",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.security_policy.classification_level_3",
+          "dossierPath": null
+        },
+        {
+          "token": "[CLASSIFICATION LEVEL 4]",
+          "label": "Classification Level 4",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.security_policy.classification_level_4",
+          "dossierPath": null
+        },
+        {
+          "token": "[CLASSIFICATION LEVELS]",
+          "label": "Classification Levels",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.security_policy.classification_levels",
+          "dossierPath": null
+        },
+        {
+          "token": "[CLASSIFICATION]",
+          "label": "Classification",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.security_policy.classification",
+          "dossierPath": null
+        },
+        {
+          "token": "[CLOUD APPROVAL AUTHORITY]",
+          "label": "Cloud Approval Authority",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.security_policy.cloud_approval_authority",
+          "dossierPath": null
+        },
+        {
+          "token": "[CLOUD WORKLOAD PROTECTION TOOLS]",
+          "label": "Cloud Workload Protection Tools",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.cloud_workload_protection_tools",
+          "dossierPath": null
+        },
+        {
+          "token": "[CONFIDENTIALITY DECLARATION]",
+          "label": "Confidentiality Declaration",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.confidentiality_declaration",
+          "dossierPath": null
+        },
+        {
+          "token": "[CONTINUITY ARCHITECTURE]",
+          "label": "Continuity Architecture",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.continuity_architecture",
+          "dossierPath": null
+        },
+        {
+          "token": "[CORE BUSINESS DESCRIPTION]",
+          "label": "Core Business Description",
+          "group": "Organization and scope",
+          "multiline": true,
+          "fieldId": "template.security_policy.core_business_description",
+          "dossierPath": null
+        },
+        {
+          "token": "[CORE BUSINESS SYSTEMS]",
+          "label": "Core Business Systems",
+          "group": "Organization and scope",
+          "multiline": false,
+          "fieldId": "template.security_policy.core_business_systems",
+          "dossierPath": null
+        },
+        {
+          "token": "[CORRECTIVE ACTION DEPARTMENT]",
+          "label": "Corrective Action Department",
+          "group": "Organization and scope",
+          "multiline": false,
+          "fieldId": "template.security_policy.corrective_action_department",
+          "dossierPath": null
+        },
+        {
+          "token": "[CORRECTIVE ACTION OWNER]",
+          "label": "Corrective Action Owner",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.corrective_action_owner",
+          "dossierPath": null
+        },
+        {
+          "token": "[CRITICAL IT FACILITIES]",
+          "label": "Critical It Facilities",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.critical_it_facilities",
+          "dossierPath": null
+        },
+        {
+          "token": "[CRITICAL PATCH TIMELINE]",
+          "label": "Critical Patch Timeline",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.critical_patch_timeline",
+          "dossierPath": null
+        },
+        {
+          "token": "[CRITICAL SERVICES]",
+          "label": "Critical Services",
+          "group": "Organization and scope",
+          "multiline": true,
+          "fieldId": "template.security_policy.critical_services",
+          "dossierPath": null
+        },
+        {
+          "token": "[DATA CONTROLLER TERM]",
+          "label": "Data Controller Term",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.data_controller_term",
+          "dossierPath": null
+        },
+        {
+          "token": "[DATA SUBJECT TERM]",
+          "label": "Data Subject Term",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.data_subject_term",
+          "dossierPath": null
+        },
+        {
+          "token": "[DELIVERY POINT]",
+          "label": "Delivery Point",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.delivery_point",
+          "dossierPath": null
+        },
+        {
+          "token": "[DIGITAL ASSET LOCATION STATEMENT]",
+          "label": "Digital Asset Location Statement",
+          "group": "Organization and scope",
+          "multiline": false,
+          "fieldId": "template.security_policy.digital_asset_location_statement",
+          "dossierPath": null
+        },
+        {
+          "token": "[DISK ENCRYPTION]",
+          "label": "Disk Encryption",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.disk_encryption",
+          "dossierPath": null
+        },
+        {
+          "token": "[DOCUMENT CODE]",
+          "label": "Document Code",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.security_policy.document_code",
+          "dossierPath": null
+        },
+        {
+          "token": "[EFFECTIVE DATE]",
+          "label": "Effective Date",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.security_policy.effective_date",
+          "dossierPath": null
+        },
+        {
+          "token": "[EMERGENCY RELEASE TEST FREQUENCY]",
+          "label": "Emergency Release Test Frequency",
+          "group": "Audit and records",
+          "multiline": true,
+          "fieldId": "template.security_policy.emergency_release_test_frequency",
+          "dossierPath": null
+        },
+        {
+          "token": "[ENCRYPTION APPROVER]",
+          "label": "Encryption Approver",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.encryption_approver",
+          "dossierPath": null
+        },
+        {
+          "token": "[ENDPOINT CONTROL MECHANISM]",
+          "label": "Endpoint Control Mechanism",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.endpoint_control_mechanism",
+          "dossierPath": null
+        },
+        {
+          "token": "[ENHANCED SCREENING CHECKS]",
+          "label": "Enhanced Screening Checks",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.enhanced_screening_checks",
+          "dossierPath": null
+        },
+        {
+          "token": "[ENVIRONMENTAL RECORD RETENTION]",
+          "label": "Environmental Record Retention",
+          "group": "Audit and records",
+          "multiline": false,
+          "fieldId": "template.security_policy.environmental_record_retention",
+          "dossierPath": null
+        },
+        {
+          "token": "[EQUIPMENT HOSTING STATEMENT]",
+          "label": "Equipment Hosting Statement",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.equipment_hosting_statement",
+          "dossierPath": null
+        },
+        {
+          "token": "[EQUIPMENT INSURANCE STATEMENT]",
+          "label": "Equipment Insurance Statement",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.equipment_insurance_statement",
+          "dossierPath": null
+        },
+        {
+          "token": "[EXIT CLEARANCE TEAMS]",
+          "label": "Exit Clearance Teams",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.exit_clearance_teams",
+          "dossierPath": null
+        },
+        {
+          "token": "[FILE SYSTEM PERMISSION MODEL]",
+          "label": "File System Permission Model",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.file_system_permission_model",
+          "dossierPath": null
+        },
+        {
+          "token": "[HOSTING / CLOUD PROVIDER]",
+          "label": "Hosting / Cloud Provider",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.hosting_cloud_provider",
+          "dossierPath": null
+        },
+        {
+          "token": "[HR CONTACT]",
+          "label": "Hr Contact",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.hr_contact",
+          "dossierPath": null
+        },
+        {
+          "token": "[INCIDENT ANALYST POSITION]",
+          "label": "Incident Analyst Position",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.incident_analyst_position",
+          "dossierPath": null
+        },
+        {
+          "token": "[INCIDENT CONTACT ROLE]",
+          "label": "Incident Contact Role",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.incident_contact_role",
+          "dossierPath": null
+        },
+        {
+          "token": "[INCIDENT ESCALATION POSITION]",
+          "label": "Incident Escalation Position",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.incident_escalation_position",
+          "dossierPath": null
+        },
+        {
+          "token": "[INCIDENT MANAGEMENT FUNCTION]",
+          "label": "Incident Management Function",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.incident_management_function",
+          "dossierPath": null
+        },
+        {
+          "token": "[INCIDENT REPORTING E-MAIL]",
+          "label": "Incident Reporting E-Mail",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.incident_reporting_e_mail",
+          "dossierPath": null
+        },
+        {
+          "token": "[INCIDENT REVIEW FREQUENCY]",
+          "label": "Incident Review Frequency",
+          "group": "Audit and records",
+          "multiline": true,
+          "fieldId": "template.security_policy.incident_review_frequency",
+          "dossierPath": null
+        },
+        {
+          "token": "[INDUSTRY GROUP]",
+          "label": "Industry Group",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.industry_group",
+          "dossierPath": null
+        },
+        {
+          "token": "[INTELLECTUAL PROPERTY ASSETS]",
+          "label": "Intellectual Property Assets",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.intellectual_property_assets",
+          "dossierPath": null
+        },
+        {
+          "token": "[INTERNAL AUDIT FREQUENCY]",
+          "label": "Internal Audit Frequency",
+          "group": "Audit and records",
+          "multiline": true,
+          "fieldId": "template.security_policy.internal_audit_frequency",
+          "dossierPath": null
+        },
+        {
+          "token": "[LOCKOUT THRESHOLD]",
+          "label": "Lockout Threshold",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.lockout_threshold",
+          "dossierPath": null
+        },
+        {
+          "token": "[LOG RETENTION PERIOD]",
+          "label": "Log Retention Period",
+          "group": "Audit and records",
+          "multiline": false,
+          "fieldId": "template.security_policy.log_retention_period",
+          "dossierPath": null
+        },
+        {
+          "token": "[LOG REVIEW FREQUENCY]",
+          "label": "Log Review Frequency",
+          "group": "Audit and records",
+          "multiline": true,
+          "fieldId": "template.security_policy.log_review_frequency",
+          "dossierPath": null
+        },
+        {
+          "token": "[LOG REVIEWER]",
+          "label": "Log Reviewer",
+          "group": "Audit and records",
+          "multiline": false,
+          "fieldId": "template.security_policy.log_reviewer",
+          "dossierPath": null
+        },
+        {
+          "token": "[LOGGING / SIEM TOOL]",
+          "label": "Logging / Siem Tool",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.logging_siem_tool",
+          "dossierPath": null
+        },
+        {
+          "token": "[LOGO]",
+          "label": "Logo",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.security_policy.logo",
+          "dossierPath": null
+        },
+        {
+          "token": "[MANAGEMENT REPRESENTATIVE]",
+          "label": "Management Representative",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.management_representative",
+          "dossierPath": null
+        },
+        {
+          "token": "[MEDIA DISPOSAL OWNER]",
+          "label": "Media Disposal Owner",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.media_disposal_owner",
+          "dossierPath": null
+        },
+        {
+          "token": "[MFA REQUIREMENT]",
+          "label": "Mfa Requirement",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.mfa_requirement",
+          "dossierPath": null
+        },
+        {
+          "token": "[MINIMUM PASSWORD LENGTH]",
+          "label": "Minimum Password Length",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.minimum_password_length",
+          "dossierPath": null
+        },
+        {
+          "token": "[MINIMUM PIN LENGTH]",
+          "label": "Minimum Pin Length",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.minimum_pin_length",
+          "dossierPath": null
+        },
+        {
+          "token": "[NETWORK ADMINISTRATOR]",
+          "label": "Network Administrator",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.network_administrator",
+          "dossierPath": null
+        },
+        {
+          "token": "[NETWORK CHANGE APPROVER]",
+          "label": "Network Change Approver",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.network_change_approver",
+          "dossierPath": null
+        },
+        {
+          "token": "[NETWORK SCANNING APPROVER]",
+          "label": "Network Scanning Approver",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.network_scanning_approver",
+          "dossierPath": null
+        },
+        {
+          "token": "[NEXT REVIEW DATE]",
+          "label": "Next Review Date",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.security_policy.next_review_date",
+          "dossierPath": null
+        },
+        {
+          "token": "[OFFICE ENTRY CONTROL]",
+          "label": "Office Entry Control",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.office_entry_control",
+          "dossierPath": null
+        },
+        {
+          "token": "[OPERATIONAL INTELLIGENCE COLLECTOR]",
+          "label": "Operational Intelligence Collector",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.operational_intelligence_collector",
+          "dossierPath": null
+        },
+        {
+          "token": "[OPERATIONAL INTELLIGENCE SOURCES]",
+          "label": "Operational Intelligence Sources",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.operational_intelligence_sources",
+          "dossierPath": null
+        },
+        {
+          "token": "[ORGANISATION NAME]",
+          "label": "Organisation Name",
+          "group": "Organization and scope",
+          "multiline": false,
+          "fieldId": "template.security_policy.organisation_name",
+          "dossierPath": null
+        },
+        {
+          "token": "[PASSWORD CHANGE INTERVAL]",
+          "label": "Password Change Interval",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.password_change_interval",
+          "dossierPath": null
+        },
+        {
+          "token": "[PENETRATION TEST FREQUENCY]",
+          "label": "Penetration Test Frequency",
+          "group": "Audit and records",
+          "multiline": true,
+          "fieldId": "template.security_policy.penetration_test_frequency",
+          "dossierPath": null
+        },
+        {
+          "token": "[PEOPLE CONTROLS OWNER]",
+          "label": "People Controls Owner",
+          "group": "Roles and operating controls",
+          "multiline": true,
+          "fieldId": "template.security_policy.people_controls_owner",
+          "dossierPath": null
+        },
+        {
+          "token": "[PERSONAL DATA INVENTORY OWNER]",
+          "label": "Personal Data Inventory Owner",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.personal_data_inventory_owner",
+          "dossierPath": null
+        },
+        {
+          "token": "[PHYSICAL SECURITY DEPARTMENT]",
+          "label": "Physical Security Department",
+          "group": "Organization and scope",
+          "multiline": false,
+          "fieldId": "template.security_policy.physical_security_department",
+          "dossierPath": null
+        },
+        {
+          "token": "[PHYSICAL THREAT EXPOSURE STATEMENT]",
+          "label": "Physical Threat Exposure Statement",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.physical_threat_exposure_statement",
+          "dossierPath": null
+        },
+        {
+          "token": "[POLICY ACKNOWLEDGEMENT FORM]",
+          "label": "Policy Acknowledgement Form",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.policy_acknowledgement_form",
+          "dossierPath": null
+        },
+        {
+          "token": "[POLICY EXCEPTION APPROVER]",
+          "label": "Policy Exception Approver",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.policy_exception_approver",
+          "dossierPath": null
+        },
+        {
+          "token": "[POLICY REVIEW FREQUENCY]",
+          "label": "Policy Review Frequency",
+          "group": "Audit and records",
+          "multiline": true,
+          "fieldId": "template.security_policy.policy_review_frequency",
+          "dossierPath": null
+        },
+        {
+          "token": "[POWER BACKUP SYSTEMS]",
+          "label": "Power Backup Systems",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.power_backup_systems",
+          "dossierPath": null
+        },
+        {
+          "token": "[PREPARED BY]",
+          "label": "Prepared By",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.security_policy.prepared_by",
+          "dossierPath": null
+        },
+        {
+          "token": "[PREPARED DATE]",
+          "label": "Prepared Date",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.prepared_date",
+          "dossierPath": null
+        },
+        {
+          "token": "[PRIMARY STORAGE LOCATION]",
+          "label": "Primary Storage Location",
+          "group": "Organization and scope",
+          "multiline": false,
+          "fieldId": "engagement.primary_storage",
+          "dossierPath": "engagement.primary_storage"
+        },
+        {
+          "token": "[PRIVACY CONTROLS OWNER]",
+          "label": "Privacy Controls Owner",
+          "group": "Roles and operating controls",
+          "multiline": true,
+          "fieldId": "template.security_policy.privacy_controls_owner",
+          "dossierPath": null
+        },
+        {
+          "token": "[PRIVACY REGULATION OWNER]",
+          "label": "Privacy Regulation Owner",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.privacy_regulation_owner",
+          "dossierPath": null
+        },
+        {
+          "token": "[PRIVILEGED ACCESS REVIEW FREQUENCY]",
+          "label": "Privileged Access Review Frequency",
+          "group": "Audit and records",
+          "multiline": true,
+          "fieldId": "template.security_policy.privileged_access_review_frequency",
+          "dossierPath": null
+        },
+        {
+          "token": "[PROFESSIONAL ASSOCIATION]",
+          "label": "Professional Association",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.professional_association",
+          "dossierPath": null
+        },
+        {
+          "token": "[REFERENCE TIME SOURCE]",
+          "label": "Reference Time Source",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.reference_time_source",
+          "dossierPath": null
+        },
+        {
+          "token": "[REMOTE ACCESS TECHNOLOGY]",
+          "label": "Remote Access Technology",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.remote_access_technology",
+          "dossierPath": null
+        },
+        {
+          "token": "[REMOTE WORKING STATEMENT]",
+          "label": "Remote Working Statement",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.remote_working_statement",
+          "dossierPath": null
+        },
+        {
+          "token": "[REMOVABLE MEDIA APPROVER]",
+          "label": "Removable Media Approver",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.removable_media_approver",
+          "dossierPath": null
+        },
+        {
+          "token": "[REMOVABLE MEDIA RULE]",
+          "label": "Removable Media Rule",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.removable_media_rule",
+          "dossierPath": null
+        },
+        {
+          "token": "[REVIEWED BY]",
+          "label": "Reviewed By",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.security_policy.reviewed_by",
+          "dossierPath": null
+        },
+        {
+          "token": "[REVIEWED DATE]",
+          "label": "Reviewed Date",
+          "group": "Audit and records",
+          "multiline": false,
+          "fieldId": "template.security_policy.reviewed_date",
+          "dossierPath": null
+        },
+        {
+          "token": "[REVISION]",
+          "label": "Revision",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.security_policy.revision",
+          "dossierPath": null
+        },
+        {
+          "token": "[SCHEDULED REVIEW FREQUENCY]",
+          "label": "Scheduled Review Frequency",
+          "group": "Audit and records",
+          "multiline": true,
+          "fieldId": "template.security_policy.scheduled_review_frequency",
+          "dossierPath": null
+        },
+        {
+          "token": "[SCREEN LOCK TIMEOUT]",
+          "label": "Screen Lock Timeout",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.screen_lock_timeout",
+          "dossierPath": null
+        },
+        {
+          "token": "[SECURE AREA ACCESS REVIEW FREQUENCY]",
+          "label": "Secure Area Access Review Frequency",
+          "group": "Audit and records",
+          "multiline": true,
+          "fieldId": "template.security_policy.secure_area_access_review_frequency",
+          "dossierPath": null
+        },
+        {
+          "token": "[SECURE AREAS]",
+          "label": "Secure Areas",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.secure_areas",
+          "dossierPath": null
+        },
+        {
+          "token": "[SECURE CODING TRAINING FREQUENCY]",
+          "label": "Secure Coding Training Frequency",
+          "group": "Audit and records",
+          "multiline": true,
+          "fieldId": "template.security_policy.secure_coding_training_frequency",
+          "dossierPath": null
+        },
+        {
+          "token": "[SECURITY BREACH ANALYSIS DEPARTMENT]",
+          "label": "Security Breach Analysis Department",
+          "group": "Organization and scope",
+          "multiline": false,
+          "fieldId": "template.security_policy.security_breach_analysis_department",
+          "dossierPath": null
+        },
+        {
+          "token": "[SECURITY CLEARANCE DEPARTMENT]",
+          "label": "Security Clearance Department",
+          "group": "Organization and scope",
+          "multiline": false,
+          "fieldId": "template.security_policy.security_clearance_department",
+          "dossierPath": null
+        },
+        {
+          "token": "[SECURITY FORUM / CERT]",
+          "label": "Security Forum / Cert",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.security_forum_cert",
+          "dossierPath": null
+        },
+        {
+          "token": "[SECURITY OFFICER ROLE]",
+          "label": "Security Officer Role",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.security_officer_role",
+          "dossierPath": null
+        },
+        {
+          "token": "[SECURITY REPRESENTATIVE ROLE]",
+          "label": "Security Representative Role",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.security_representative_role",
+          "dossierPath": null
+        },
+        {
+          "token": "[SECURITY TOOL APPROVER]",
+          "label": "Security Tool Approver",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.security_tool_approver",
+          "dossierPath": null
+        },
+        {
+          "token": "[SENSITIVE DATA TYPES]",
+          "label": "Sensitive Data Types",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.sensitive_data_types",
+          "dossierPath": null
+        },
+        {
+          "token": "[SIEM / LOG PLATFORM]",
+          "label": "Siem / Log Platform",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.siem_log_platform",
+          "dossierPath": null
+        },
+        {
+          "token": "[SIEM / SOC SOLUTION]",
+          "label": "Siem / Soc Solution",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.siem_soc_solution",
+          "dossierPath": null
+        },
+        {
+          "token": "[SLA PARTIES]",
+          "label": "Sla Parties",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.sla_parties",
+          "dossierPath": null
+        },
+        {
+          "token": "[SOURCE CODE REPOSITORY]",
+          "label": "Source Code Repository",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.source_code_repository",
+          "dossierPath": null
+        },
+        {
+          "token": "[SSO / IDENTITY FEDERATION]",
+          "label": "Sso / Identity Federation",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.sso_identity_federation",
+          "dossierPath": null
+        },
+        {
+          "token": "[STEERING COMMITTEE]",
+          "label": "Steering Committee",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.steering_committee",
+          "dossierPath": null
+        },
+        {
+          "token": "[STRATEGIC INTELLIGENCE COLLECTOR]",
+          "label": "Strategic Intelligence Collector",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.strategic_intelligence_collector",
+          "dossierPath": null
+        },
+        {
+          "token": "[STRATEGIC INTELLIGENCE SOURCES]",
+          "label": "Strategic Intelligence Sources",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.strategic_intelligence_sources",
+          "dossierPath": null
+        },
+        {
+          "token": "[SUPPLIER MANAGEMENT TEAM]",
+          "label": "Supplier Management Team",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.supplier_management_team",
+          "dossierPath": null
+        },
+        {
+          "token": "[TACTICAL INTELLIGENCE COLLECTOR]",
+          "label": "Tactical Intelligence Collector",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.tactical_intelligence_collector",
+          "dossierPath": null
+        },
+        {
+          "token": "[TACTICAL INTELLIGENCE SOURCES]",
+          "label": "Tactical Intelligence Sources",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.tactical_intelligence_sources",
+          "dossierPath": null
+        },
+        {
+          "token": "[THREAT INTELLIGENCE OWNER]",
+          "label": "Threat Intelligence Owner",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.threat_intelligence_owner",
+          "dossierPath": null
+        },
+        {
+          "token": "[THREAT REVIEW MEETING]",
+          "label": "Threat Review Meeting",
+          "group": "Audit and records",
+          "multiline": false,
+          "fieldId": "template.security_policy.threat_review_meeting",
+          "dossierPath": null
+        },
+        {
+          "token": "[UAT OWNER]",
+          "label": "Uat Owner",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.uat_owner",
+          "dossierPath": null
+        },
+        {
+          "token": "[VA DEPARTMENT]",
+          "label": "Va Department",
+          "group": "Organization and scope",
+          "multiline": false,
+          "fieldId": "template.security_policy.va_department",
+          "dossierPath": null
+        },
+        {
+          "token": "[VA FREQUENCY]",
+          "label": "Va Frequency",
+          "group": "Audit and records",
+          "multiline": true,
+          "fieldId": "template.security_policy.va_frequency",
+          "dossierPath": null
+        },
+        {
+          "token": "[VA REPORT RECIPIENT]",
+          "label": "Va Report Recipient",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.va_report_recipient",
+          "dossierPath": null
+        },
+        {
+          "token": "[VULNERABILITY MANAGEMENT OVERSIGHT TEAM]",
+          "label": "Vulnerability Management Oversight Team",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.vulnerability_management_oversight_team",
+          "dossierPath": null
+        },
+        {
+          "token": "[WAF/WAAP SOLUTION]",
+          "label": "Waf/Waap Solution",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.waf_waap_solution",
+          "dossierPath": null
+        },
+        {
+          "token": "[WEB FILTERING METHOD]",
+          "label": "Web Filtering Method",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.web_filtering_method",
+          "dossierPath": null
+        },
+        {
+          "token": "[WEB FILTERING OWNER]",
+          "label": "Web Filtering Owner",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.security_policy.web_filtering_owner",
+          "dossierPath": null
+        }
+      ]
+    },
+    "internal_audit_procedure": {
+      "file": "internal_audit_procedure.docx",
+      "label": "Internal Audit Procedure",
+      "tokens": [
+        {
+          "token": "[APPROVED BY]",
+          "label": "Approved By",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.internal_audit_procedure.approved_by",
+          "dossierPath": null
+        },
+        {
+          "token": "[APPROVED DATE]",
+          "label": "Approved Date",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.internal_audit_procedure.approved_date",
+          "dossierPath": null
+        },
+        {
+          "token": "[AUDIT FREQUENCY]",
+          "label": "Audit Frequency",
+          "group": "Audit and records",
+          "multiline": true,
+          "fieldId": "template.internal_audit_procedure.audit_frequency",
+          "dossierPath": null
+        },
+        {
+          "token": "[AUDIT PLAN NOTICE PERIOD]",
+          "label": "Audit Plan Notice Period",
+          "group": "Audit and records",
+          "multiline": false,
+          "fieldId": "template.internal_audit_procedure.audit_plan_notice_period",
+          "dossierPath": null
+        },
+        {
+          "token": "[AUDIT PROGRAMME OWNER]",
+          "label": "Audit Programme Owner",
+          "group": "Audit and records",
+          "multiline": false,
+          "fieldId": "template.internal_audit_procedure.audit_programme_owner",
+          "dossierPath": null
+        },
+        {
+          "token": "[AUDIT RECORD RETENTION]",
+          "label": "Audit Record Retention",
+          "group": "Audit and records",
+          "multiline": false,
+          "fieldId": "template.internal_audit_procedure.audit_record_retention",
+          "dossierPath": null
+        },
+        {
+          "token": "[AUDIT REPORT TIMELINE]",
+          "label": "Audit Report Timeline",
+          "group": "Audit and records",
+          "multiline": false,
+          "fieldId": "template.internal_audit_procedure.audit_report_timeline",
+          "dossierPath": null
+        },
+        {
+          "token": "[AUDIT WORKFLOW DIAGRAM]",
+          "label": "Audit Workflow Diagram",
+          "group": "Audit and records",
+          "multiline": false,
+          "fieldId": "template.internal_audit_procedure.audit_workflow_diagram",
+          "dossierPath": null
+        },
+        {
+          "token": "[CLASSIFICATION]",
+          "label": "Classification",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.internal_audit_procedure.classification",
+          "dossierPath": null
+        },
+        {
+          "token": "[DOCUMENT CODE]",
+          "label": "Document Code",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.internal_audit_procedure.document_code",
+          "dossierPath": null
+        },
+        {
+          "token": "[EFFECTIVE DATE]",
+          "label": "Effective Date",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.internal_audit_procedure.effective_date",
+          "dossierPath": null
+        },
+        {
+          "token": "[IN-SCOPE DEPARTMENTS]",
+          "label": "In-Scope Departments",
+          "group": "Organization and scope",
+          "multiline": true,
+          "fieldId": "engagement.departments",
+          "dossierPath": "engagement.departments"
+        },
+        {
+          "token": "[INTERNAL AUDITOR QUALIFICATION]",
+          "label": "Internal Auditor Qualification",
+          "group": "Audit and records",
+          "multiline": false,
+          "fieldId": "template.internal_audit_procedure.internal_auditor_qualification",
+          "dossierPath": null
+        },
+        {
+          "token": "[LOGO]",
+          "label": "Logo",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.internal_audit_procedure.logo",
+          "dossierPath": null
+        },
+        {
+          "token": "[MANAGEMENT SYSTEM STANDARDS]",
+          "label": "Management System Standards",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "engagement.standards",
+          "dossierPath": "engagement.standards"
+        },
+        {
+          "token": "[NEXT REVIEW DATE]",
+          "label": "Next Review Date",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.internal_audit_procedure.next_review_date",
+          "dossierPath": null
+        },
+        {
+          "token": "[ORGANISATION NAME]",
+          "label": "Organisation Name",
+          "group": "Organization and scope",
+          "multiline": false,
+          "fieldId": "template.internal_audit_procedure.organisation_name",
+          "dossierPath": null
+        },
+        {
+          "token": "[PREPARED BY]",
+          "label": "Prepared By",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.internal_audit_procedure.prepared_by",
+          "dossierPath": null
+        },
+        {
+          "token": "[PREPARED DATE]",
+          "label": "Prepared Date",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.internal_audit_procedure.prepared_date",
+          "dossierPath": null
+        },
+        {
+          "token": "[REVIEWED BY]",
+          "label": "Reviewed By",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.internal_audit_procedure.reviewed_by",
+          "dossierPath": null
+        },
+        {
+          "token": "[REVIEWED DATE]",
+          "label": "Reviewed Date",
+          "group": "Audit and records",
+          "multiline": false,
+          "fieldId": "template.internal_audit_procedure.reviewed_date",
+          "dossierPath": null
+        },
+        {
+          "token": "[REVISION]",
+          "label": "Revision",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.internal_audit_procedure.revision",
+          "dossierPath": null
+        },
+        {
+          "token": "[SCHEDULE NOTICE PERIOD]",
+          "label": "Schedule Notice Period",
+          "group": "Audit and records",
+          "multiline": false,
+          "fieldId": "template.internal_audit_procedure.schedule_notice_period",
+          "dossierPath": null
+        },
+        {
+          "token": "[SCHEDULED REVIEW FREQUENCY]",
+          "label": "Scheduled Review Frequency",
+          "group": "Audit and records",
+          "multiline": true,
+          "fieldId": "template.internal_audit_procedure.scheduled_review_frequency",
+          "dossierPath": null
+        },
+        {
+          "token": "[STEERING COMMITTEE]",
+          "label": "Steering Committee",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.internal_audit_procedure.steering_committee",
+          "dossierPath": null
+        },
+        {
+          "token": "[URGENT AUDIT NOTICE PERIOD]",
+          "label": "Urgent Audit Notice Period",
+          "group": "Audit and records",
+          "multiline": false,
+          "fieldId": "template.internal_audit_procedure.urgent_audit_notice_period",
+          "dossierPath": null
+        }
+      ]
+    },
+    "user_access_procedure": {
+      "file": "user_access_procedure.docx",
+      "label": "User Access Management Procedure",
+      "tokens": [
+        {
+          "token": "[ACCESS REVIEW FREQUENCY]",
+          "label": "Access Review Frequency",
+          "group": "Audit and records",
+          "multiline": true,
+          "fieldId": "template.user_access_procedure.access_review_frequency",
+          "dossierPath": null
+        },
+        {
+          "token": "[ACCOUNT REQUEST FORM]",
+          "label": "Account Request Form",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.user_access_procedure.account_request_form",
+          "dossierPath": null
+        },
+        {
+          "token": "[ADMIN UNIT]",
+          "label": "Admin Unit",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.user_access_procedure.admin_unit",
+          "dossierPath": null
+        },
+        {
+          "token": "[APPROVED BY]",
+          "label": "Approved By",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.user_access_procedure.approved_by",
+          "dossierPath": null
+        },
+        {
+          "token": "[APPROVED DATE]",
+          "label": "Approved Date",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.user_access_procedure.approved_date",
+          "dossierPath": null
+        },
+        {
+          "token": "[CLASSIFICATION]",
+          "label": "Classification",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.user_access_procedure.classification",
+          "dossierPath": null
+        },
+        {
+          "token": "[CORE SYSTEMS]",
+          "label": "Core Systems",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.user_access_procedure.core_systems",
+          "dossierPath": null
+        },
+        {
+          "token": "[DESKTOP SUPPORT TEAM]",
+          "label": "Desktop Support Team",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.user_access_procedure.desktop_support_team",
+          "dossierPath": null
+        },
+        {
+          "token": "[DOCUMENT CODE]",
+          "label": "Document Code",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.user_access_procedure.document_code",
+          "dossierPath": null
+        },
+        {
+          "token": "[EFFECTIVE DATE]",
+          "label": "Effective Date",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.user_access_procedure.effective_date",
+          "dossierPath": null
+        },
+        {
+          "token": "[INFRASTRUCTURE TEAM]",
+          "label": "Infrastructure Team",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.user_access_procedure.infrastructure_team",
+          "dossierPath": null
+        },
+        {
+          "token": "[INITIAL PASSWORD DELIVERY METHOD]",
+          "label": "Initial Password Delivery Method",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.user_access_procedure.initial_password_delivery_method",
+          "dossierPath": null
+        },
+        {
+          "token": "[LOGO]",
+          "label": "Logo",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.user_access_procedure.logo",
+          "dossierPath": null
+        },
+        {
+          "token": "[NEXT REVIEW DATE]",
+          "label": "Next Review Date",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.user_access_procedure.next_review_date",
+          "dossierPath": null
+        },
+        {
+          "token": "[ORGANISATION NAME]",
+          "label": "Organisation Name",
+          "group": "Organization and scope",
+          "multiline": false,
+          "fieldId": "template.user_access_procedure.organisation_name",
+          "dossierPath": null
+        },
+        {
+          "token": "[PERSONAL DATA SYSTEM REVOCATION TIMING]",
+          "label": "Personal Data System Revocation Timing",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.user_access_procedure.personal_data_system_revocation_timing",
+          "dossierPath": null
+        },
+        {
+          "token": "[PREPARED BY]",
+          "label": "Prepared By",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.user_access_procedure.prepared_by",
+          "dossierPath": null
+        },
+        {
+          "token": "[PREPARED DATE]",
+          "label": "Prepared Date",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.user_access_procedure.prepared_date",
+          "dossierPath": null
+        },
+        {
+          "token": "[REQUEST CHANNEL]",
+          "label": "Request Channel",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.user_access_procedure.request_channel",
+          "dossierPath": null
+        },
+        {
+          "token": "[REVIEWED BY]",
+          "label": "Reviewed By",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.user_access_procedure.reviewed_by",
+          "dossierPath": null
+        },
+        {
+          "token": "[REVIEWED DATE]",
+          "label": "Reviewed Date",
+          "group": "Audit and records",
+          "multiline": false,
+          "fieldId": "template.user_access_procedure.reviewed_date",
+          "dossierPath": null
+        },
+        {
+          "token": "[REVISION]",
+          "label": "Revision",
+          "group": "Document control and approval",
+          "multiline": false,
+          "fieldId": "template.user_access_procedure.revision",
+          "dossierPath": null
+        },
+        {
+          "token": "[SCHEDULED REVIEW FREQUENCY]",
+          "label": "Scheduled Review Frequency",
+          "group": "Audit and records",
+          "multiline": true,
+          "fieldId": "template.user_access_procedure.scheduled_review_frequency",
+          "dossierPath": null
+        },
+        {
+          "token": "[SERVICE DESK TEAM]",
+          "label": "Service Desk Team",
+          "group": "Organization and scope",
+          "multiline": false,
+          "fieldId": "template.user_access_procedure.service_desk_team",
+          "dossierPath": null
+        },
+        {
+          "token": "[STANDARD REVOCATION TIMING]",
+          "label": "Standard Revocation Timing",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.user_access_procedure.standard_revocation_timing",
+          "dossierPath": null
+        },
+        {
+          "token": "[USER ACCESS MATRIX NAMES]",
+          "label": "User Access Matrix Names",
+          "group": "Roles and operating controls",
+          "multiline": false,
+          "fieldId": "template.user_access_procedure.user_access_matrix_names",
+          "dossierPath": null
+        }
+      ]
+    }
+  }
+}

@@ -6,7 +6,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://labor-backing-nav-max.trycloudflare.com/api/:path*"
+      "destination": "https://refused-arrive-useful-myth.trycloudflare.com/api/:path*"
     }
   ]
 }

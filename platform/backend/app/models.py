@@ -123,7 +123,7 @@ class RunCheckpoint(Base):
 class AssessmentAISettings(Base):
     __tablename__ = 'assessment_ai_settings'
     assessment_id: Mapped[str] = mapped_column(ForeignKey('assessments.id'), primary_key=True)
-    mode: Mapped[str] = mapped_column(String(20), default='colab')
+    mode: Mapped[str] = mapped_column(String(20), default='standard')
 
 class NoteCoverageCheck(Base):
     __tablename__ = 'note_coverage_checks'

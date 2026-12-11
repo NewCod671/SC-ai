@@ -126,3 +126,35 @@ def test_new_evidence_and_policy_version_make_findings_stale(client):
     assert client.post(base+'/runs',json={}).status_code == 201
     client.post(base+'/policies',json={'name':'Access','version':'1','text':'Quarterly review','control_ids':['SC-A']})
     assert all(r['stale'] for r in client.get(base+'/runs').json())
+
+def test_evidence_office_thai_filename_and_delete(client):
+    from urllib.parse import quote
+    a = assessment(client); base = '/api/assessments/' + a['id']
+    xlsx_bytes = b'PK\x03\x04dummy-xlsx-content'
+    up_xlsx = client.post(base + '/evidence', data={'control_id': 'SC-A'}, files={'file': ('report.xlsx', xlsx_bytes)})
+    assert up_xlsx.status_code == 201, up_xlsx.text
+
+    thai_name = 'หลักฐาน-ข้อ4.txt'
+    thai_bytes = 'บันทึกการตรวจสิทธิ์'.encode('utf-8')
+    up_thai = client.post(base + '/evidence', data={'control_id': 'SC-B'}, files={'file': (thai_name, thai_bytes)})
+    assert up_thai.status_code == 201, up_thai.text
+    thai_id = up_thai.json()['id']
+
+    bad_docx = client.post(base + '/evidence', data={'control_id': 'SC-A'}, files={'file': ('bad.docx', b'not-a-zip')})
+    assert bad_docx.status_code == 422
+
+    listed = client.get(base + '/evidence').json()
+    assert {item['id'] for item in listed} == {up_xlsx.json()['id'], thai_id}
+
+    dl = client.get(f'{base}/evidence/{thai_id}/download')
+    assert dl.status_code == 200
+    assert dl.content == thai_bytes
+    assert dl.headers.get('x-content-type-options') == 'nosniff'
+    assert f"filename*=UTF-8''{quote(thai_name)}" in dl.headers.get('content-disposition', '')
+
+    removed = client.delete(f'{base}/evidence/{thai_id}')
+    assert removed.status_code == 200
+    assert removed.json() == {'deleted': thai_id}
+    assert [item['id'] for item in client.get(base + '/evidence').json()] == [up_xlsx.json()['id']]
+    assert client.delete(f'{base}/evidence/{thai_id}').status_code == 404
+    assert client.get(f'{base}/evidence/{thai_id}/download').status_code == 404

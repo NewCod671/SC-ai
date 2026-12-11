@@ -39,7 +39,7 @@ with tempfile.TemporaryDirectory(prefix='sc-short-note-check-') as folder:
             assessment = client.get(route).json()
             units = [item for control in assessment['controls'] for item in assessment_questions(control, assessment['questions'], assessment['answers'][control['id']])]
             assert len(units) == 516 and all(item['answer_text'].strip() for item in units)
-            response = client.post(route + '/runs', json={'processing_mode':'colab', 'authorize_external':True})
+            response = client.post(route + '/runs', json={'processing_mode':'standard', 'authorize_external':True})
             assert response.status_code == 201, response.text[:200]
             results = response.json()['results']
             assert len(results) == 118 and {item['control_id'] for item in results} == {item['id'] for item in assessment['controls']}
