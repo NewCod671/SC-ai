@@ -11,6 +11,8 @@ ENV_FILE = PROJECT_ROOT / '.env'
 def load_environment(path=None):
     # Real process variables retain precedence for deployments and one-off runs.
     # utf-8-sig also accepts files saved with a BOM by Windows editors.
+    if path is None and os.getenv("SC_SKIP_ENV_FILE") == "1":
+        return False
     return load_dotenv(path or ENV_FILE, override=False, encoding='utf-8-sig')
 
 

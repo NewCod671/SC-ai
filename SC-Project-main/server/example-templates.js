@@ -170,7 +170,13 @@ export async function openExampleTemplate(type) {
     }
     if (matches.length > 1) throw new Error("The Example template is missing or ambiguous.");
   }
-  if (type === "close_meeting") throw new Error("The Closing Meeting example is a PDF. Add the original 7. Closing Meeting .pptx to Example to edit and export it.");
+  if (type === "close_meeting") {
+    for (const folder of new Set(candidateFolders)) {
+      if (!existsSync(folder)) continue;
+      const files = (await fs.readdir(folder)).filter(name => name.startsWith(config.prefix) && /\.pdf$/i.test(name));
+      if (files.length === 1) return {file:files[0], extension:"pdf", bytes:await fs.readFile(path.join(folder,files[0]))};
+    }
+  }
   throw new Error("The Example template is missing or ambiguous.");
 }
 

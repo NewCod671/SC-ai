@@ -18,7 +18,7 @@ function findOnPath(names) {
   const dirs = String(process.env.PATH || "").split(path.delimiter).filter(Boolean);
   return dirs.flatMap(dir => names.map(name => path.join(dir, name)));
 }
-export async function proposalPages(bytes, headings) {
+export async function proposalPages(bytes, headings, { report = false } = {}) {
   const office=await executable([
     process.env.SC_SOFFICE,
     "C:\\Program Files\\LibreOffice\\program\\soffice.exe",
@@ -38,19 +38,34 @@ export async function proposalPages(bytes, headings) {
     "/usr/bin/pdftotext",
     ...findOnPath(isWin ? ["pdftotext.exe"] : ["pdftotext"])
   ]);
-  if(!office || !pdfText)return [];
+  if(!office)return [];
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),"sc-pagination-"));
   try {
     const source=path.join(dir,"Proposal.docx");
     await fs.writeFile(source,bytes,{mode:0o600});
     await run(office,["-env:UserInstallation="+pathToFileURL(path.join(dir,"profile")).href,"--headless","--convert-to","pdf","--outdir",dir,source],{timeout:45000});
-    const {stdout}=await run(pdfText,["-layout",path.join(dir,"Proposal.pdf"),"-"],{timeout:8000,maxBuffer:4000000});
+    const pdf = path.join(dir,"Proposal.pdf");
+    let stdout;
+    if (pdfText) {
+      ({stdout} = await run(pdfText,["-layout",pdf,"-"],{timeout:8000,maxBuffer:4000000}));
+    } else {
+      const {PDFParse} = await import("pdf-parse");
+      const parser = new PDFParse({data:await fs.readFile(pdf)});
+      try {
+        const result = await parser.getText();
+        stdout = result.pages.map(page => page.text).join("\f");
+      } finally { await parser.destroy(); }
+    }
     const norm=s=>s.replace(/[^a-z0-9]/gi,"").toUpperCase();
     const pages=stdout.split("\f").map(p=>p.split("\n").map(norm));
-    let page=pages.findIndex(lines=>lines.includes("TABLEOFCONTENTS"))+1;
+    let page=pages.findIndex(lines=>lines.includes("TABLEOFCONTENTS") || (report && lines.includes("TABLEOFCONTENT")))+1;
     if(!page)return [];
+    const contentsIndex = page - 1;
+    if(report) page=0;
     return headings.map(heading=>{
-      const index=pages.findIndex((lines,i)=>i>=page&&lines.includes(norm(heading)));
+      const target=norm(heading);
+      const index=pages.findIndex((lines,i)=>i>=page && i!==contentsIndex &&
+        (lines.includes(target) || (report && lines.some((line,j)=>line+lines[j+1]===target))));
       if(index<0)return null;
       page=index;return index+1;
     });

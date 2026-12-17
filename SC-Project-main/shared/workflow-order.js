@@ -1,5 +1,5 @@
 export const workflowOrder = [
-  "Manload", "Proposal", "Team Profile", "Kick-off", "Audit Plan",
+  "Manload", "Team Profile", "Proposal", "Kick-off", "Audit Plan",
   "Audit Checklist", "Close Meeting", "Audit Report", "CAR", "Policy"
 ];
 

@@ -1,3 +1,4 @@
+import {isWorkday} from "../shared/work-calendar.js";
 import fs from "node:fs/promises";
 import {fileURLToPath} from "node:url";
 import JSZip from "jszip";
@@ -8,7 +9,7 @@ const template=resolveWorkspaceTemplate("2.3 SC202512-03-ECQSG-Timeline-V1.0.xls
 const ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const DAY=86400000,EPOCH=Date.UTC(1899,11,30);
 const serial=d=>d&&/^\d{4}-\d{2}-\d{2}$/.test(d)?(Date.parse(d+"T00:00:00Z")-EPOCH)/DAY:null;
-const weekday=n=>{const d=new Date(EPOCH+n*DAY).getUTCDay();return d!==0&&d!==6;};
+const weekday=n=>isWorkday(EPOCH+n*DAY);
 const next=n=>{do{n++;}while(!weekday(n));return n;};
 const advance=(n,count)=>{for(let i=0;i<count;i++)n=next(n);return n;};
 const col=n=>{let s="";while(n){n--;s=String.fromCharCode(65+n%26)+s;n=Math.floor(n/26);}return s;};
@@ -63,10 +64,16 @@ export async function exportTimelineTemplate(data){
   const lastDate=end===null?null:Math.max(end,...phaseEnds);
   const lastMonth=lastDate===null?null:new Date(EPOCH+lastDate*DAY);
   const calendarEnd=lastMonth===null?null:(Date.UTC(lastMonth.getUTCFullYear(),lastMonth.getUTCMonth()+1,0)-EPOCH)/DAY;
+  // Keep Excel recalculation on the same calendar as the saved preview.
+  const holidays=[];
   let visible=7;
   if(calendarStart!==null&&calendarEnd!==null){
-    for(let d=calendarStart;d<=calendarEnd;d++)if(weekday(d))visible++;
+    for(let d=calendarStart;d<=calendarEnd;d++){
+      if(weekday(d))visible++;
+      else if(![0,6].includes(new Date(EPOCH+d*DAY).getUTCDay()))holidays.push(d);
+    }
   }else visible=7+131;
+  const exceptions=holidays.length?",{"+holidays.join(",")+"}":"";
   const width=Math.max(399,visible);
   if(width>2000)throw Error("Timeline is too long for a single reference worksheet.");
   const lastCol=col(width),visibleCol=col(visible);
@@ -93,7 +100,7 @@ export async function exportTimelineTemplate(data){
     dates.push(v);
     const dateCell=cell(header.get(6),c),dayCell=cell(header.get(7),c),monthCell=cell(header.get(5),c);
     dateCell.setAttribute("s",i===8?"73":"82");dayCell.setAttribute("s",i===8?"59":"30");
-    put(dateCell,v,i===8?'IF(Project_Start="","",WORKDAY(DATE(YEAR(Project_Start),MONTH(Project_Start),1)-1,Scrolling_Increment+1))':`IF(${prev}6="","",WORKDAY(${prev}6,1))`);
+    put(dateCell,v,i===8?`IF(Project_Start="","",WORKDAY(DATE(YEAR(Project_Start),MONTH(Project_Start),1)-1,Scrolling_Increment+1${exceptions}))`:`IF(${prev}6="","",WORKDAY(${prev}6,1${exceptions}))`);
     put(dayCell,v===null?"":new Date(EPOCH+v*DAY).toLocaleDateString("en-US",{weekday:"short",timeZone:"UTC"}).slice(0,1),`IF(${c}6="","",LEFT(TEXT(${c}6,"ddd"),1))`);
     put(monthCell,null);
     const month=v===null?"":new Date(EPOCH+v*DAY).toISOString().slice(0,7);
@@ -124,7 +131,7 @@ export async function exportTimelineTemplate(data){
     for(const [i,v] of values.entries())put(cell(r,col(i+1)),v);
     put(cell(r,"E"),f);put(cell(r,"G"),duration);
     const useFormula=f!==null&&e!==null&&duration>0&&weekday(f)&&weekday(e)&&advance(f,duration-1)===e;
-    put(cell(r,"F"),e,(useFormula||f===null||e===null)?`IF(OR(E${num}="",G${num}=""),"",WORKDAY(E${num},G${num}-1))`:null);
+    put(cell(r,"F"),e,(useFormula||f===null||e===null)?`IF(OR(E${num}="",G${num}=""),"",WORKDAY(E${num},G${num}-1${exceptions}))`:null);
     for(let i=8;i<=width;i++){const c=cell(r,col(i));c.setAttribute("s",barStyle(i));put(c,null);}
     rowData.appendChild(r);
   }

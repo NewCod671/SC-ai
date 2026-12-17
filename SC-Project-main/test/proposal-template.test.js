@@ -84,7 +84,7 @@ test("Proposal field batching keeps every field and respects the configured batc
   assert.deepEqual(chunks.flat(), fields);
 });
 
-test("Organization Chart export fills the supplied PowerPoint template without rebuilding its package", { skip: !fs.existsSync(new URL("../../Example/2.Proposal/2.2 SC202512-03-ECQSG-OrganizationChart-V1.0.pptx", import.meta.url)) }, async () => {
+test("Organization Chart export fills the supplied PowerPoint template without rebuilding its package", { skip: !fs.existsSync(new URL("../../report/2.2 SC202512-03-ECQSG-OrganizationChart-V1.0.pptx", import.meta.url)) }, async () => {
   const { openExampleTemplate } = await import("../server/example-templates.js");
   const { exportOrganizationChartTemplate } = await import("../server/organization-chart-template.js");
   const { bytes } = await openExampleTemplate("org_chart");

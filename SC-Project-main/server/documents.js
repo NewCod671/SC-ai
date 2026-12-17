@@ -1,3 +1,5 @@
+import { exportReportTemplate } from "./audit-report-template.js";
+import { cleanIAClose } from "../shared/iaclose-standard.js";
 import { manloadProposal, exportManloadProposal } from "./manload-proposal.js";
 import { exportAuditPlanTemplate } from "./audit-plan-template.js";
 import { exportKickoffTemplate } from "./kickoff-template.js";
@@ -656,6 +658,18 @@ async function exportCloseMeeting(fields, project) {
 
 export async function exportProjectDocument(type, fields, project, format) {
   if (projectDocumentTypes[type]?.importOnly || format !== projectDocumentTypes[type]?.format) throw new Error("unsupported_export_format");
+  if (type === "audit_report" && format === "docx") {
+    const labels = {
+      objective:"Project-specific audit objectives", scope:"Assessment scope", standard:"Assessment criteria",
+      method:"Audit methods and activities performed", auditDates:"Audit dates", locations:"Locations",
+      auditTeam:"Audit team", auditeeContact:"Auditee names and roles", references:"Audit Plan reference"
+    };
+    const lines = Object.entries(labels).filter(([key])=>fields[key]).map(([key,label])=>label+" — "+fields[key]);
+    const markdown = ["## Introduction","Organization — "+project.client,"Project — "+project.name,...lines,
+      "## 4 Audit findings",fields.findingDetails,"## 5 Summary",fields.findingsSummary,
+      "## Conclusion",fields.conclusion,fields.recommendations,fields.reviewerChecklist].filter(Boolean).join("\n");
+    return {buffer:await exportReportTemplate(markdown,project), mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",extension:"docx"};
+  }
   if (type === "car_form" && format === "xlsx") return { buffer: await exportCarForm(fields,project), mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", extension: "xlsx" };
   if (masterTemplateKeyByDocumentType[type] && format === "docx") return { buffer: await exportMasterTemplateDocx(type,fields,project), mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", extension: "docx" };
   if (format === "docx") return { buffer: await exportDocx(type, fields, project), mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", extension: "docx" };
@@ -797,8 +811,8 @@ async function exportPlanningManload(data) {
     }
     const set=(cell,value)=>{sheet.getCell(cell).value=value??"";};
     const plan=data.plan;
-    const customer=plan.manload_customer_name||"",projectCode=plan.manload_project_code||"",projectName=plan.manload_project_name||"";
-    set("B2","Customer Name:");set("C2",customer);set("B3","Project code:");set("C3",projectCode);set("B4","Date:");set("C4",parseIsoDate(spec.date)||"");set("B5","Project Name:");set("C5",projectName);set("B6","Service Name:");set("C6",plan.manload_service_name||"");
+    const customer=plan.manload_customer_name||data.project?.client||"",projectCode=plan.manload_project_code||data.project?.project_code||"",projectName=plan.manload_project_name||data.project?.name||"";
+    set("B2","Customer Name:");set("C2",customer);set("B3","Project code:");set("C3",projectCode);set("B4","Date:");set("C4",parseIsoDate(spec.date)||"");set("B5","Project Name:");set("C5",projectName);set("B6","Service Name:");set("C6",plan.manload_service_name||data.project?.service_name||"");
     set("B7","Scope of work");set("C7",spec.scope);set("B8","Security Consultant:");set("C8",plan.security_consultant);set("B9","Revision:");set("C9",plan.proposal_revision);set("B10","Prepared by:");set("C10",plan.prepared_by);
     set("F12","Quality and Other Standard Planned MD");
     const allocationHeadings=Array.from({length:allocationSlots},(_,slot)=>manloadAllocationHeadings(slot)).flat();
@@ -837,6 +851,7 @@ async function exportPlanningManload(data) {
       }else{
         const phaseIndex=phases.indexOf(item.phase),p=item.phase,allocation=normalizedAllocations[phaseIndex][spec.key]||{};
         const values=[p.phase_code,p.phase_name,p.payment_terms||"",null,null];
+        set("D"+rowNumber,Number(p.duration_days)||null);
         team.forEach(member=>{const a=allocation[String(member.id)];values.push(a?(a.offsiteDays===""?"":Number(a.offsiteDays||0)):"",a?(a.onsiteDays===""?"":Number(a.onsiteDays||0)):"");});
         values.forEach((value,index)=>{if(index!==3&&index!==4)set(`${sheet.getColumn(index+1).letter}${rowNumber}`,value);});
         const hasAnyWorksheetAllocation=Object.values(allocation).some(a=>Number(a?.offsiteDays||0)!==0||Number(a?.onsiteDays||0)!==0);
@@ -848,7 +863,7 @@ async function exportPlanningManload(data) {
       const start=6+index*2;
       for(const row of [personTotal,loading])sheet.mergeCells(row,start,row,start+1);
     }
-    set(`B${totalDay}`,"Total Day");set(`D${totalDay}`,{formula:`SUM(D15:D${bodyLast})`});set(`E${totalDay}`,{formula:`SUM(E15:E${bodyLast})`});
+    set(`B${totalDay}`,"Total Day");set(`D${totalDay}`,{formula:`SUMIF(A15:A${bodyLast},"",D15:D${bodyLast})`,result:sections.reduce((sum,s)=>sum+Number(s.duration_days||0),0)});set(`E${totalDay}`,{formula:`SUM(E15:E${bodyLast})`});
     for(let index=0;index<allocationSlots;index++){const c=6+index*2,letter=sheet.getColumn(c).letter,right=sheet.getColumn(c+1).letter;set(`${letter}${totalDay}`,{formula:`SUM(${letter}15:${letter}${bodyLast})`});set(`${right}${totalDay}`,{formula:`SUM(${right}15:${right}${bodyLast})`});set(`${letter}${personTotal}`,{formula:`${letter}${totalDay}+${right}${totalDay}`});set(`${letter}${loading}`,{formula:`IFERROR(${letter}${personTotal}/$E$${totalDay},0)`});}
     set(`E${loading}`,{formula:`SUM(F${loading}:${lastColumnLetter}${loading})`});
     set(`B${loading}`,"% Man loading");
@@ -881,8 +896,15 @@ export async function parseManloadWorkbook(base64,{requireMatchingTeamLists=true
   const required=["(First Cert) M-Onsite","(First Cert) M-Offsite"];
   const sourceNames=workbook.worksheets.map(sheet=>sheet.name);
   const singleName="Manload Plan & Tracking";
-  if(workbook.worksheets.length===1&&[singleName,...required].includes(sourceNames[0]))required.splice(0,required.length,sourceNames[0]);
-  else if(workbook.worksheets.length!==2||required.some(name=>!sourceNames.includes(name)))throw new Error("Choose a single Manload Plan & Tracking sheet or the legacy workbook with both M-Onsite and M-Offsite sheets.");
+  const candidates=workbook.worksheets.filter(sheet=>
+    /^code$/i.test(sheet.getCell("A14").text.trim()) && /^description$/i.test(sheet.getCell("B14").text.trim()));
+  if(candidates.length===1)required.splice(0,required.length,candidates[0].name);
+  else if(candidates.length===2 && required.every(name=>candidates.some(sheet=>sheet.name===name))){ /* matched legacy pair */ }
+  else if(candidates.length===2 && candidates.filter(s=>/on[ -]?site/i.test(s.name)).length===1 && candidates.filter(s=>/off[ -]?site/i.test(s.name)).length===1){
+    const on=candidates.find(s=>/on[ -]?site/i.test(s.name)),off=candidates.find(s=>/off[ -]?site/i.test(s.name));
+    if(on===off)throw Error("Ambiguous Onsite/Offsite sheet names.");
+    required.splice(0,2,on.name,off.name);
+  }else throw Error("Select one Manload sheet or an Onsite/Offsite pair with CODE in A14 and DESCRIPTION in B14. Found: "+sourceNames.join(", "));
   const scalar=value=>{
     if(value&&typeof value==="object"&&"result" in value)value=value.result;
     else if(value&&typeof value==="object"&&(Object.hasOwn(value,"formula")||Object.hasOwn(value,"sharedFormula")))return "";
@@ -915,7 +937,7 @@ export async function parseManloadWorkbook(base64,{requireMatchingTeamLists=true
   for(const sheetName of required){
     const sheet=workbook.getWorksheet(sheetName);
     const labels={B2:"Customer Name:",B3:"Project code:",B4:"Date:",B5:"Project Name:",B6:"Service Name:",B7:"Scope of work",B8:"Security Consultant:",B9:"Revision:",B10:"Prepared by:",A14:"CODE",B14:"DESCRIPTION",C14:"PAYMENT TERMS",D14:"DURATION (DAY)",E14:"Manday",F12:"Quality and Other Standard Planned MD"};
-    for(const [address,expected] of Object.entries(labels))if(text(sheet.getCell(address).value).toUpperCase()!==expected.toUpperCase())throw new Error(`${sheetName} does not match the Manload template at ${address}.`);
+    for(const [address,expected] of Object.entries(labels))if(text(sheet.getCell(address).value).replace(/[\s:]+/g,"").toUpperCase()!==expected.replace(/[\s:]+/g,"").toUpperCase())throw new Error(`${sheetName} does not match the Manload template at ${address}.`);
     const team=[];let teamSlotCount=0;
     for(let slot=0;slot<50;slot++){
       const col=6+slot*2,offsiteHeading=text(sheet.getCell(14,col).value).toUpperCase(),onsiteHeading=text(sheet.getCell(14,col+1).value).toUpperCase();
@@ -963,7 +985,7 @@ export async function parseManloadWorkbook(base64,{requireMatchingTeamLists=true
       // A saved baseline Manday may exist before individual team-day splits are
       // entered. Preserve it rather than treating blank allocation cells as 0.
       const mandays=hasAllocations||hasMandayFormula?calculatedManday:number(mandayValue,`${sheetName} row ${rowNumber} Manday`);
-      current.tasks.push({code,description,paymentTerms,mandays,allocations});
+      current.tasks.push({code,description,paymentTerms,durationDays:durationRaw===""?0:number(durationRaw,"Task duration",{integer:true,max:5000}),mandays,allocations});
     }
     parsedSheets.push({
       name:sheetName,
@@ -979,8 +1001,7 @@ export async function parseManloadWorkbook(base64,{requireMatchingTeamLists=true
       team,sections
     });
   }
-  const onsite=parsedSheets.find(sheet=>sheet.name==="(First Cert) M-Onsite")||parsedSheets.find(sheet=>sheet.name===singleName)||parsedSheets[0];
-  const offsite=parsedSheets.find(sheet=>sheet.name==="(First Cert) M-Offsite")||onsite;
+  const onsite=parsedSheets[0],offsite=parsedSheets[1]||onsite;
   const identityFields=["customer","projectCode","projectName","serviceName","securityConsultant","revision","preparedBy"];
   const sharedHeader={};
   const headerConflicts=[];
@@ -1071,9 +1092,9 @@ function parseMarkdownDocument(markdown) {
     const line = raw.trim();
     if (!line) continue;
     const title = line.match(/^#{1,6}\s+(.+)$/);
-    if (title) { heading = title[1].replace(/[*_`]/g, ""); rows.push({ kind: "heading", text: heading }); continue; }
+    if (title) { heading = title[1].replace(/[*_`]/g, ""); rows.push({ kind: "heading", level: line.match(/^#+/)[0].length, text: heading }); continue; }
     if (/^\|?\s*:?-{2,}/.test(line)) continue;
-    if (line.includes("|") && line.replace(/[|\s]/g, "")) {
+    if (line.startsWith("|") && line.includes("|", 1) && line.replace(/[|\s]/g, "")) {
       const cells = line.replace(/^\|/, "").replace(/\|$/, "").split("|").map(cell => cell.trim().replace(/[*_`]/g, ""));
       rows.push({ kind: "table", cells });
       continue;
@@ -1085,29 +1106,39 @@ function parseMarkdownDocument(markdown) {
 }
 
 function createMarkdownDocx(markdown, title, project) {
+  const auditReport = /## 4 Audit findings/i.test(markdown);
+  function reviewRuns(text) {
+    const split = auditReport ? text.indexOf(" — ") : -1;
+    if (split >= 0) return [
+      new TextRun(text.slice(0,split+3)),
+      new TextRun({text:text.slice(split+3), highlight:"yellow"})
+    ];
+    return text.split(/(\[TO BE CONFIRMED\])/).filter(Boolean).map(value =>
+      new TextRun({text:value, ...(value==="[TO BE CONFIRMED]" ? {highlight:"yellow"} : {})}));
+  }
   const children = [
     new Paragraph({ text: title, heading: HeadingLevel.TITLE }),
     new Paragraph({ children: [new TextRun({ text: "DRAFT - Internal review required", bold: true, color: "9A5B00" })] }),
     new Paragraph({ text: `Project: ${project.name} (${project.id})` }),
     ...(project.client ? [new Paragraph({ text: `Client: ${project.client}` })] : [])
   ];
-  let tableHeaderAdded = false;
-  for (const row of parseMarkdownDocument(markdown)) {
+  const rows = parseMarkdownDocument(markdown);
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
     if (row.kind === "heading") {
-      tableHeaderAdded = false;
-      children.push(new Paragraph({ text: row.text, heading: HeadingLevel.HEADING_1 }));
+      children.push(new Paragraph({ text: row.text, heading: HeadingLevel["HEADING_" + row.level] }));
     } else if (row.kind === "item") {
-      children.push(new Paragraph({ text: row.text, bullet: { level: 0 } }));
+      children.push(new Paragraph({ children: reviewRuns(row.text), bullet: { level: 0 } }));
     } else if (row.kind === "table") {
-      const label = row.cells.join(" | ");
-      if (/^\s*[-:| ]+\s*$/.test(label)) continue;
-      children.push(new Paragraph({ text: `${tableHeaderAdded ? "" : "Table row: "}${label}`, indent: { left: 240 } }));
-      tableHeaderAdded = true;
+      const tableRows = [];
+      do {
+        tableRows.push(new TableRow({ children: rows[i].cells.map(text => new TableCell({children:[new Paragraph({text})]})) }));
+        i++;
+      } while (rows[i]?.kind === "table");
+      i--;
+      children.push(new Table({rows: tableRows}));
     } else {
-      const parts = row.text.split(/(\[TO BE CONFIRMED\])/);
-      children.push(new Paragraph({ children: parts.filter(Boolean).map(text => new TextRun(
-        text === "[TO BE CONFIRMED]" ? { text, highlight: "yellow" } : { text }
-      )) }));
+      children.push(new Paragraph({children:reviewRuns(row.text)}));
     }
   }
   children.push(new Paragraph({ text: "Review all project facts against the approved source records before issue." }));
@@ -1151,14 +1182,14 @@ function parseMarkdownSections(markdown) {
       sections.push(current);
     }
     if (/^\|?\s*:?-{2,}/.test(line)) continue;
-    if (line.includes("|") && line.replace(/[|\s]/g, "")) {
+    if (line.startsWith("|") && line.includes("|", 1) && line.replace(/[|\s]/g, "")) {
       const cells = line.replace(/^\|/, "").replace(/\|$/, "").split("|").map(cell => cell.trim().replace(/[*_`]/g, ""));
       current.tables.push(cells);
       continue;
     }
     const clean = line.replace(/^[-*+]\s+/, "").replace(/[*_`]/g, "").trim();
     current.lines.push(clean);
-    const kv = clean.match(/^(.+?)\s+[—:]\s+(.+)$/);
+    const kv = clean.match(/^(.+?)(?:\s*[—:]\s+|\s+-\s+)(.+)$/);
     if (kv) current.fields.set(kv[1].trim().toLowerCase(), kv[2].trim());
   }
   return sections;
@@ -1197,6 +1228,39 @@ function ecqBadgeColor(text) {
   return ECQ.dark;
 }
 
+async function highlightClosingData(buffer, sections) {
+  const values = new Set(["[TO BE CONFIRMED]", "[TO BE COMPLETED]", "TBC", "TBD"]);
+  for (const section of sections) {
+    for (const [key,value] of section.fields) {
+      if (/^(document code|organization|standard|date|framework|site address|region|engagement type|discrepancy|evidence|next step|prepared by|prepared date|controls awaiting review|0[1-4] (certification cycle|departments|primary storage|3rd parties))$/.test(key)) {
+        values.add(value);
+      }
+      if (/timeline/i.test(section.title)) values.add(value.split(" — ")[0]);
+    }
+    if (/clauses and annex/i.test(section.title)) {
+      for (const row of section.tables.slice(1)) for (const cell of row) values.add(cell);
+    }
+  }
+  const fields = [...values].filter(v=>v && v.length>1).sort((a,b)=>b.length-a.length);
+  const zip = await JSZip.loadAsync(buffer);
+  for (const slide of zip.file(/^ppt\/slides\/slide\d+\.xml$/)) {
+    const xml = await slide.async("string");
+    const highlighted = xml.replace(/<a:r>.*?<\/a:r>/gs, run => {
+      const text = decodeXml(run.match(/<a:t[^>]*>(.*?)<\/a:t>/s)?.[1] || "").trim();
+      if (!text || !fields.some(value=>text===value || (value.length>=4 && text.includes(value)))) return run;
+      // PowerPoint uses run-level highlighting. Keep text legible on dark slides.
+      return run.replace(/<a:rPr\b[^>]*>.*?<\/a:rPr>/s, props => {
+        const fill = '<a:solidFill><a:srgbClr val="172033"/></a:solidFill>';
+        const mark = '<a:highlight><a:srgbClr val="FFFF00"/></a:highlight>';
+        const dark = props.replace(/<a:solidFill>.*?<\/a:solidFill>/s,fill);
+        return dark.replace(/<a:latin\b|<\/a:rPr>/, tag=>mark+tag);
+      });
+    });
+    zip.file(slide.name,highlighted);
+  }
+  return zip.generateAsync({type:"nodebuffer",compression:"DEFLATE"});
+}
+
 async function createIAClosePptx(markdown, title, project) {
   const pptx = new pptxgen();
   pptx.layout = "LAYOUT_WIDE";
@@ -1223,11 +1287,25 @@ async function createIAClosePptx(markdown, title, project) {
       slide.addText(get("meeting", "CLOSING · MEETING"), { x: 0.8, y: 2.05, w: 6, h: 0.25, fontFace: "Aptos", fontSize: 10, bold: true, color: ECQ.muted, charSpacing: 2.5, margin: 0 });
       slide.addText([{ text: "Internal\n", options: { color: ECQ.black } }, { text: "Audit", options: { color: ECQ.red } }], { x: 0.8, y: 2.4, w: 6.4, h: 2.05, fontFace: "Aptos Display", fontSize: 56, bold: true, margin: 0 });
       slide.addShape(pptx.ShapeType.rect, { x: 0.8, y: 4.75, w: 5.4, h: 0.03, line: { color: "9CA3AF", transparency: 100 }, fill: { color: "9CA3AF" } });
-      slide.addText(orgName, { x: 0.8, y: 5.05, w: 6, h: 0.45, fontFace: "Aptos Display", fontSize: 22, bold: true, color: "1D4ED8", margin: 0, fit: "shrink" });
+      if (!project.clientLogo) slide.addText(orgName, { x: 0.8, y: 5.05, w: 6, h: 0.45, fontFace: "Aptos Display", fontSize: 22, bold: true, color: "1D4ED8", margin: 0, fit: "shrink" });
       slide.addText(stdLabel, { x: 0.8, y: 5.75, w: 6, h: 0.3, fontFace: "Aptos", fontSize: 11, color: ECQ.muted, charSpacing: 1.5, margin: 0 });
       slide.addShape(pptx.ShapeType.ellipse, { x: 7.9, y: 1.45, w: 4.5, h: 4.5, line: { color: ECQ.border, width: 1 }, fill: { color: ECQ.white, transparency: 100 } });
       slide.addShape(pptx.ShapeType.ellipse, { x: 8.6, y: 2.15, w: 3.1, h: 3.1, line: { color: ECQ.border, width: 1 }, fill: { color: ECQ.white, transparency: 100 } });
-      slide.addText([{ text: "e", options: { color: ECQ.red } }, { text: "c", options: { color: "9CA3AF" } }, { text: "q", options: { color: ECQ.dark } }], { x: 8.4, y: 3.0, w: 3.5, h: 1.3, fontFace: "Aptos Display", fontSize: 64, bold: true, align: "center", margin: 0 });
+      slide.addImage({
+        data: "data:image/png;base64," + fs.readFileSync(new URL("./iaclose-ecq.png", import.meta.url), "base64"),
+        x: 8.83, y: 3.166, w: 2.64, h: 2.64 * 169 / 418, altText: "E-CQ"
+      });
+      if (project.clientLogo) {
+        const image = Buffer.from(project.clientLogo, "base64");
+        const width = image.readUInt32BE(16);
+        const height = image.readUInt32BE(20);
+        const scale = Math.min(4.5 / width, 0.78 / height);
+        slide.addImage({
+          data: "data:image/png;base64," + project.clientLogo,
+          x: 0.8, y: 5.25 - height * scale / 2, w: width * scale, h: height * scale,
+          altText: "Client logo"
+        });
+      }
       continue;
     }
 
@@ -1300,7 +1378,7 @@ async function createIAClosePptx(markdown, title, project) {
       slide.addText(get("subtitle", ""), { x: 0.55, y: 1.85, w: 8.5, h: 0.8, fontFace: "Aptos", fontSize: 12.5, color: "E5E7EB", fit: "shrink", margin: 0 });
       const cards = sec.lines.filter(l => /^\d{2}\./.test(l)).slice(0, 3);
       cards.forEach((line, idx) => {
-        const m = line.match(/^(\d{2}\.)\s*(.+?)\s+[—:]\s+(.+)$/);
+        const m = line.match(/^(\d{2}\.)\s*(.+?)(?:\s*[—:]\s+|\s+-\s+)(.+)$/);
         const x = 0.55 + idx * 4.18;
         slide.addShape(pptx.ShapeType.rect, { x, y: 3.15, w: 3.9, h: 3.55, line: { color: ECQ.border, width: 1 }, fill: { color: ECQ.white } });
         slide.addShape(pptx.ShapeType.rect, { x, y: 3.15, w: 0.1, h: 3.55, line: { color: ECQ.red, transparency: 100 }, fill: { color: ECQ.red } });
@@ -1375,7 +1453,7 @@ async function createIAClosePptx(markdown, title, project) {
       const cards = sec.lines.filter(l => /^\d{2}\.?\s/.test(l));
       if (isMethods) {
         cards.slice(0, 5).forEach((line, idx) => {
-          const m = line.match(/^(\d{2}\.)\s*(.+?)\s+[—:]\s+(.+)$/);
+          const m = line.match(/^(\d{2}\.)\s*(.+?)(?:\s*[—:]\s+|\s+-\s+)(.+)$/);
           const x = 0.45 + idx * 2.52;
           slide.addShape(pptx.ShapeType.rect, { x, y: 2.75, w: 2.34, h: 3.7, line: { color: ECQ.border, width: 1 }, fill: { color: ECQ.white } });
           slide.addShape(pptx.ShapeType.rect, { x, y: 2.75, w: 2.34, h: 0.08, line: { color: ECQ.red, transparency: 100 }, fill: { color: ECQ.red } });
@@ -1385,7 +1463,7 @@ async function createIAClosePptx(markdown, title, project) {
         });
       } else {
         cards.slice(0, 8).forEach((line, idx) => {
-          const m = line.match(/^(\d{2})\s+(.+?)\s+[—:]\s+(.+)$/);
+          const m = line.match(/^(\d{2})\s+(.+?)(?:\s*[—:]\s+|\s+-\s+)(.+)$/);
           const col = idx % 4, row = Math.floor(idx / 4);
           const x = 0.55 + col * 3.12, y = 2.45 + row * 2.25;
           slide.addShape(pptx.ShapeType.rect, { x, y, w: 2.94, h: 2.05, line: { color: ECQ.border, width: 1 }, fill: { color: ECQ.white } });
@@ -1506,11 +1584,11 @@ async function createIAClosePptx(markdown, title, project) {
     }
   }
 
-  return pptx.write({ outputType: "nodebuffer" });
+  return highlightClosingData(await pptx.write({ outputType: "nodebuffer" }), sections);
 }
 
 async function createMarkdownPptx(markdown, title, project, fullPresentation = false) {
-  if (fullPresentation) return createIAClosePptx(markdown, title, project);
+  if (fullPresentation) return createIAClosePptx(cleanIAClose(markdown), title, project);
   const pptx = new pptxgen();
   pptx.layout = "LAYOUT_WIDE";
   pptx.author = "SC Control Center";
@@ -1548,7 +1626,7 @@ async function createMarkdownPptx(markdown, title, project, fullPresentation = f
 }
 
 export async function exportMarkdownProjectDocument(markdown, title, project, format, { fullPresentation = false } = {}) {
-  if (format === "docx") return { buffer: await createMarkdownDocx(markdown,title,project), mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", extension: "docx" };
+  if (format === "docx") return { buffer: await (project.auditReportTemplate || /## 4 Audit findings/i.test(markdown) ? exportReportTemplate(markdown,project) : createMarkdownDocx(markdown,title,project)), mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", extension: "docx" };
   if (format === "xlsx") return { buffer: await createMarkdownXlsx(markdown,title,project), mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", extension: "xlsx" };
   if (format === "pptx") return { buffer: await createMarkdownPptx(markdown,title,project,fullPresentation), mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation", extension: "pptx" };
   throw new Error("unsupported_export_format");

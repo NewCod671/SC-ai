@@ -229,3 +229,12 @@
 .evidence-icon-btn:hover:not(:disabled) { border-color:var(--accent,#15936b);color:var(--accent,#15936b); }
 .evidence-icon-btn.danger:hover:not(:disabled) { border-color:#c42d40;color:#c42d40; }
 .evidence-icon-btn:disabled { opacity:.5;cursor:not-allowed; }
+
+.clause-picker { position:relative; flex:1; min-width:0; }
+.clause-picker summary, .clause-picker-menu input { padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--text); }
+.clause-picker summary { cursor:pointer; overflow-wrap:anywhere; }
+.clause-picker-menu { position:absolute; z-index:5; top:calc(100% + 6px); left:0; width:100%; min-width:min(210px, 62vw); padding:8px; border:1px solid var(--line); border-radius:10px; background:var(--panel); box-shadow:0 6px 20px #0003; }
+.clause-picker-menu input { width:100%; font:inherit; }
+.clause-picker-results { max-height:min(280px, 45vh); overflow:auto; margin-top:6px; }
+.clause-picker-results button { display:block; width:100%; text-align:left; padding:8px; background:transparent; color:var(--text); border:0; border-radius:6px; cursor:pointer; }
+.clause-picker-results button:hover, .clause-picker-results button:focus-visible, .clause-picker-results button[aria-current="true"] { background:var(--surface); }

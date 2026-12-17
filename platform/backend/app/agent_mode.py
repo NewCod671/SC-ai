@@ -60,10 +60,11 @@ def approved_examples(db,assessment_id,control,bundle=None):
 
 def make_case(inputs,control,examples,grading_cases=None,standard_knowledge=None,standard_profile=None,standard_meta=None):
     cid=control['id']
-    context={k:v for k,v in inputs['context'].items() if k!='departments'}
+    context={'question_language':inputs['context'].get('question_language','en')}
     questions=[{k:v for k,v in q.items() if k not in {'department','departments'}}
         for q in inputs['questions'] if cid in q.get('control_ids',[q.get('control_id')])]
     case_control={k:v for k,v in control.items() if k in {'id','requirement'}}
+    case_control.update(standard_profiles.implementation_context(standard_profile, cid))
     case_control['related_saved_notes'] = assessment_policy.related_notes(control, inputs['answers'][cid].get('text', ''), inputs['answers'])
     grading_enabled=True if standard_profile is None else standard_profile.grading_knowledge_enabled
     case_control['grading_examples']=grading_knowledge.examples(control,grading_cases,enabled=grading_enabled)
@@ -459,13 +460,13 @@ def review_feedback(db,assessment_id,feedback_id,body):
     db.commit();db.refresh(row);return feedback_json(row)
 
 
-def export_run(db,assessment_id,run_id):
+def export_run(db,assessment_id,run_id,*,header=None):
     a=get(db,Assessment,assessment_id);row=get(db,AgentRun,run_id)
     if row.assessment_id!=assessment_id:raise HTTPException(404,'Experimental run not found')
     s=get(db,Standard,a.standard_id);inputs=row.snapshot['inputs'];plan=row.snapshot['assessment_plan']
     return excel.export(s.template,s.mapping,inputs['controls'],inputs['answers'],
         {'assessment_id':a.id,'standard_id':s.id,'version':row.revision,'experimental':True,'agent_run_id':row.id},
-        row.results,inputs['questions'],context={**inputs['context'],**inputs.get('audit_participants',{})},failed_ids=plan['failed_control_ids'],
+        row.results,inputs['questions'],context={'company':(a.context or {}).get('company'), '_header':header if isinstance(header,dict) else {}},failed_ids=plan['failed_control_ids'],
         unreviewed_ids=[c['id'] for c in inputs['controls'] if c['id'] not in set(plan['ai_control_ids'])|set(plan['failed_control_ids'])],failure_warnings=plan['warnings'])
 
 

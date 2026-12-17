@@ -1,5 +1,5 @@
 import { isProposalFieldEditable } from "../shared/proposal.js";
-import { organizationFigure, timelineFigure } from "./proposal-figures.js";
+import { organizationFigure, kickoffOrganizationLayout, timelineFigure } from "./proposal-figures.js";
 import fs from "node:fs/promises";
 import { createHash } from "node:crypto";
 import JSZip from "jszip";
@@ -12,15 +12,15 @@ const unknown = "[TO BE CONFIRMED]";
 export const proposalSchema = "ecq-technical-proposal/v2";
 const mapRevision = "83579104ce2c5a3c86b66de4112a245cdb4ddf4abdaec5fedb099a896035e3bb";
 const proposedDeliverables = [
-  [/kick.?off/i,"Kick-off presentation and project plan"],[/gap assessment/i,"Gap analysis report"],
-  [/policies.*procedures/i,"Reviewed ISMS policies and procedures"],[/risk workshop/i,"Risk assessment and treatment plan"],
-  [/business continuity/i,"Business continuity exercise scenario and test record"],[/internal audit report/i,"Internal audit report and corrective action record"],
+  [/kick.?off/i,"Kick-off presentation and project plan"],[/gap (?:analysis|assessment)/i,"Gap analysis report against the applicable ISO/IEC 27001 requirements"],
+  [/policies.*procedures/i,"Reviewed ISMS policies and procedures"],[/risk (?:workshop|assessment)/i,"Information security risk assessment report and risk treatment plan"],
+  [/business continuity/i,"Business continuity exercise scenario and test record"],[/internal audit report/i,"Internal audit report and corrective action register"],
   [/management review/i,"Management review minutes"],[/corrective action.*external/i,"External audit corrective action record"],
-  [/close meeting/i,"Project close-out minutes"]
+  [/clos(?:e|ing) meeting/i,"Closing meeting minutes and agreed follow-up actions"]
 ];
 function suggestedDeliverables(tasks) {
   return [...new Set(tasks.filter(task=>task.phase_name?.trim()).map(task=>{
-    const deliverable=proposedDeliverables.find(([pattern])=>pattern.test(task.phase_name))?.[1]||task.phase_name.trim();
+    const deliverable=proposedDeliverables.find(([pattern])=>pattern.test(task.phase_name))?.[1]||("Record of work performed for "+task.phase_name.trim());
     return `${task.phase_code} — ${deliverable}`;
   }))].join("\n");
 }
@@ -55,7 +55,7 @@ export function manloadProposal(project, plan, sections, tasks, team, totals, no
     if(String(value??"").trim()) add("scope-"+key,"Scope",label,value);
   }
   add("effort","Schedule","Planned duration and effort",number(totals.durationDays)+" days / "+effortText(totals.mandays)+" ("+number(totals.onsiteDays)+" onsite, "+number(totals.offsiteDays)+" offsite)");
-  team.filter(m=>m.display_name?.trim()).forEach((m,i)=>add("member-"+i,"Team",m.role_title || unknown,m.display_name));
+  team.filter(m=>m.display_name?.trim()).forEach((m,i)=>{add("member-"+i,"Team",m.role_title || unknown,m.display_name);if(m.responsibilities)fields.at(-1).responsibilities=m.responsibilities;});
   const groups = [...sections];
   if(tasks.some(t=>!sections.some(s=>s.id===t.section_id))) groups.push({id:null,section_name:"Other activities"});
   groups.forEach((s,i)=>{
@@ -241,6 +241,7 @@ export async function exportManloadProposal(fields) {
     relation.setAttribute("Target",target);
     if(old!==target)zip.remove("word/"+old);
     zip.file("word/"+target,image.bytes);
+    for(const crop of Array.from(picture.getElementsByTagName("a:srcRect")))crop.parentNode.removeChild(crop);
     const extent=picture.getElementsByTagName("wp:extent")[0],inner=picture.getElementsByTagName("a:ext");
     const scale=Math.min(Number(extent.getAttribute("cx"))/image.width,4950000/image.height);
     for(const box of [extent,...Array.from(inner).filter(n=>n.hasAttribute("cx"))]){
@@ -248,11 +249,11 @@ export async function exportManloadProposal(fields) {
     }
     picture.getElementsByTagName("wp:docPr")[0].setAttribute("descr",alt);
   }
-  figure(139,organizationFigure(team),"Project organization chart: "+team.map(m=>m.label+" — "+m.value).join("; "));
+  figure(139,organizationFigure(team.map(m=>({...m,label:m.label.replace(/\s+level\s+\d+$/i,"")})),kickoffOrganizationLayout),"Project organization chart: "+team.map(m=>m.label+" — "+m.value).join("; "));
   figure(153,timelineFigure(phases,tasks),tasks.some(t=>t.startDate&&t.endDate)?"Project timeline: "+tasks.map(t=>t.label+" — "+t.activity+" — "+(t.startDate||"TBC")+" to "+(t.endDate||"TBC")).join("; "):"Indicative phase sequence: "+phases.map(p=>p.label+" — "+p.value).join("; "));
   zip.file(figureRels,new XMLSerializer().serializeToString(rels));
   replace(149,149,[table(["Person in charge","Roles and Responsibilities"],roster.map(([role,name])=>[
-    name+" — "+role,tasks.filter(t=>(t.responsibleMembers??t.value.split(" · ").at(-1)).split(/,\s*/).includes(name)).map(t=>t.label+" "+taskName(t)).join("\n") || "No task allocation recorded in the Manload."
+    name+" — "+role,team.find(m=>m.value===name&&m.label===role)?.responsibilities || tasks.filter(t=>(t.responsibleMembers??t.value.split(" · ").at(-1)).split(/,\s*/).includes(name)).map(t=>t.label+" "+taskName(t)).join("\n") || "No task allocation recorded in the Manload."
   ]))]);
   write(blocks[154],"Remark: This is a tentative schedule and is subject to change. "+effort);
   replace(158,167,[paragraph("Collect scope records and supporting evidence for the activities listed in the Manload.")]);

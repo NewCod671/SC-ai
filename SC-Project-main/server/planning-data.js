@@ -1,3 +1,4 @@
+import {isWorkday} from "../shared/work-calendar.js";
 const dayMs = 86_400_000;
 import { mergeManloadWorksheetAllocations } from "../shared/manload.js";
 
@@ -11,13 +12,8 @@ export function workingDaysBetween(startDate, endDate) {
   const start = dateValue(startDate);
   const end = dateValue(endDate);
   if (start === null || end === null || end < start) return null;
-  const days = (end - start) / dayMs + 1;
-  const weeks = Math.floor(days / 7);
-  let result = weeks * 5;
-  for (let offset = 0; offset < days % 7; offset++) {
-    const weekday = (new Date(start).getUTCDay() + offset) % 7;
-    if (weekday > 0 && weekday < 6) result++;
-  }
+  let result=0;
+  for(let t=start;t<=end;t+=dayMs)if(isWorkday(t))result++;
   return result;
 }
 

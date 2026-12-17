@@ -147,7 +147,7 @@ export default function TeamProfileWorkspace({reportProfile,navigate,initialProj
    })});
    const data = await response.json();
    if (!response.ok) throw new Error(data.error || "Could not update profile.");
-   setProfiles(rows=>rows.map(row=>row.id===profile.id?data.profile:row));
+   setProfiles(rows=>rows.map(row=>row.id===profile.id?{...row,...data.profile}:row));
    setNotice(profile.active ? "Member marked as inactive." : "Team member reactivated.");
   } catch (err) { setError(err.message); }
  };
@@ -164,7 +164,12 @@ export default function TeamProfileWorkspace({reportProfile,navigate,initialProj
   } catch(err){setError(err.message);}
   finally{setDeleting(false);}
  };
- const updateDraft = (key,value) => setDraft(current=>({...current,[key]:value}));
+ const updateDraft = (key,value) => setDraft(current=>{
+  if(key!=="title")return {...current,[key]:value};
+  const match=profiles.find(p=>p.title.trim().toLowerCase()===value.trim().toLowerCase()&&p.responsibilities);
+  const previous=profiles.some(p=>p.title===current.title&&p.responsibilities===current.responsibilities);
+  return {...current,title:value,responsibilities:previous||!current.responsibilities?match?.responsibilities||"":current.responsibilities};
+ });
 
  return <section className="module-page team-profile-page">
   <datalist id="team-profile-role-options">{roleSuggestions.map(role=><option key={role} value={role}/>)}</datalist>
@@ -198,6 +203,7 @@ export default function TeamProfileWorkspace({reportProfile,navigate,initialProj
      <label className="planning-field">Level<input required type="text" inputMode="numeric" pattern="[1-9][0-9]{0,2}" maxLength={3} value={draft.level} onChange={event=>updateDraft("level",event.target.value.replace(/\D/g,""))}/></label>
     </div>
     <WorkContactFields draft={draft} updateDraft={updateDraft}/>
+    <label className="planning-field">Roles &amp; Responsibilities<textarea rows={3} maxLength={2000} value={draft.responsibilities} onChange={e=>updateDraft("responsibilities",e.target.value)} placeholder="Responsibilities for this role in the Proposal"/></label>
     <details className="team-add-more" open><summary>Profile details (optional) <span>Profile, educational qualifications, projects experience, skills and certification</span></summary>
      <div className="team-add-more-grid">
       <label className="planning-field">Profile<textarea rows={3} value={draft.biography} onChange={event=>updateDraft("biography",event.target.value)} placeholder="Short professional profile"/></label>
@@ -231,7 +237,7 @@ export default function TeamProfileWorkspace({reportProfile,navigate,initialProj
     {!selected?<div className="team-profile-empty"><UserRound size={30}/><h3>Select a team member</h3><p>Select a member to review their qualifications and experience.</p></div>:<>
      <div className="team-profile-hero">
       <div className="team-profile-avatar">{initials(selected.display_name)}</div>
-      <div className="team-profile-identity"><span className="team-eyebrow">TEAM MEMBER PROFILE</span><h3>{selected.display_name}</h3><p>{formatProfessionalRole(selected.title,selected.level)}{!selected.level?" · Level required":""}</p><span className={"team-profile-status"+(selected.active?"":" inactive")}><i/>{selected.active?"Active member":"Inactive member"}</span></div>
+      <div className="team-profile-identity"><span className="team-eyebrow">TEAM MEMBER PROFILE</span><h3>{selected.display_name}</h3>{selected.responsibilities&&<p>{selected.responsibilities}</p>}<p>{formatProfessionalRole(selected.title,selected.level)}{!selected.level?" · Level required":""}</p><span className={"team-profile-status"+(selected.active?"":" inactive")}><i/>{selected.active?"Active member":"Inactive member"}</span></div>
       {!editing&&<div className="team-profile-actions"><button className="secondary-button" onClick={()=>startEdit(selected)}><Wrench size={14}/>Edit profile</button><button className="secondary-button team-status-action" onClick={()=>toggle(selected)}><Power size={14}/>{selected.active?"Deactivate":"Activate"}</button><button type="button" className="delete-user-button" onClick={()=>removeProfile(selected)} disabled={deleting}><Trash2 size={14}/>{deleting?"Deleting...":"Delete profile"}</button></div>}
      </div>
      {editing&&<section className="panel team-add-panel team-edit-panel">
@@ -243,6 +249,7 @@ export default function TeamProfileWorkspace({reportProfile,navigate,initialProj
         <label className="planning-field">Level<input required type="text" inputMode="numeric" pattern="[1-9][0-9]{0,2}" maxLength={3} value={draft.level} onChange={event=>updateDraft("level",event.target.value.replace(/\D/g,""))}/></label>
        </div>
        <WorkContactFields draft={draft} updateDraft={updateDraft}/>
+    <label className="planning-field">Roles &amp; Responsibilities<textarea rows={3} maxLength={2000} value={draft.responsibilities} onChange={e=>updateDraft("responsibilities",e.target.value)} placeholder="Responsibilities for this role in the Proposal"/></label>
        <div className="team-add-more-grid">
         <label className="planning-field">Profile<textarea rows={3} value={draft.biography} onChange={event=>updateDraft("biography",event.target.value)}/></label>
         <label className="planning-field">Educational Qualifications<textarea rows={3} value={draft.education} onChange={event=>updateDraft("education",event.target.value)}/></label>

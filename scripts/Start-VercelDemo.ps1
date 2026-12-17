@@ -41,25 +41,86 @@ try {
         } catch { Start-Sleep -Milliseconds 500 }
     }
     if (-not $health.ok) { throw 'Demo web or API did not start. Check the logs.' }
+    $tunnelOut = Join-Path $demo 'tunnel.log'
     $tunnelLog = Join-Path $demo 'tunnel-error.log'
-    $tunnel = Start-Process $cloudflared -ArgumentList @('tunnel','--url','http://127.0.0.1:5182','--no-autoupdate') -WindowStyle Hidden -RedirectStandardOutput (Join-Path $demo 'tunnel.log') -RedirectStandardError $tunnelLog -PassThru
-    $started += $tunnel
+    $tunnelPidFile = Join-Path $demo 'tunnel.pid'
+    $originFile = Join-Path $demo 'origin.txt'
     $origin = $null
-    for ($attempt = 0; $attempt -lt 30 -and -not $origin; $attempt++) {
-        $logText = Get-Content -LiteralPath $tunnelLog -Raw
-        if ($null -eq $logText) { $logText = '' }
-        $match = [regex]::Match($logText, 'https://[a-z0-9-]+\.trycloudflare\.com')
-        if ($match.Success) { $origin = $match.Value }
-        elseif ($tunnel.HasExited) { break }
-        else { Start-Sleep -Milliseconds 500 }
+    $tunnel = $null
+
+    if ((Test-Path -LiteralPath $tunnelPidFile) -and (Test-Path -LiteralPath $originFile)) {
+        $existingPid = 0
+        [void][int]::TryParse((Get-Content -LiteralPath $tunnelPidFile -Raw).Trim(), [ref]$existingPid)
+        $existingOrigin = (Get-Content -LiteralPath $originFile -Raw).Trim()
+        if ($existingPid -gt 0 -and $existingOrigin -match '^https://[a-z0-9.-]+$') {
+            $existingProc = Get-CimInstance Win32_Process -Filter "ProcessId=$existingPid" -ErrorAction SilentlyContinue
+            if ($existingProc -and (
+                ($existingProc.Name -eq 'cloudflared.exe' -and $existingProc.CommandLine -match '127\.0\.0\.1:5182') -or
+                ($existingProc.Name -eq 'ssh.exe' -and $existingProc.CommandLine -match '127\.0\.0\.1:5182.*localhost\.run')
+            )) {
+                $origin = $existingOrigin
+                $tunnel = Get-Process -Id $existingPid -ErrorAction SilentlyContinue
+                Write-Output "Reusing existing tunnel: $origin"
+            }
+        }
     }
-    if (-not $origin) { throw 'Cloudflare did not return a tunnel URL. Check tunnel-error.log.' }
+
+    for ($retry = 0; $retry -lt 3 -and -not $origin; $retry++) {
+        if ($retry -gt 0) {
+            Write-Warning "Cloudflare quick tunnel retry $retry/2 (waiting 4s)..."
+            Start-Sleep -Seconds 4
+        }
+        $tProc = Start-Process $cloudflared -ArgumentList @('tunnel','--url','http://127.0.0.1:5182','--no-autoupdate') -WindowStyle Hidden -RedirectStandardOutput $tunnelOut -RedirectStandardError $tunnelLog -PassThru
+        for ($attempt = 0; $attempt -lt 30 -and -not $origin; $attempt++) {
+            $logText = Get-Content -LiteralPath $tunnelLog -Raw -ErrorAction SilentlyContinue
+            if ($null -eq $logText) { $logText = '' }
+            $match = [regex]::Match($logText, 'https://[a-z0-9-]+\.trycloudflare\.com')
+            if ($match.Success) {
+                $origin = $match.Value
+                $tunnel = $tProc
+                $started += $tunnel
+            } elseif ($tProc.HasExited -or $logText -match 'status 429') {
+                break
+            } else {
+                Start-Sleep -Milliseconds 500
+            }
+        }
+        if (-not $origin -and -not $tProc.HasExited) {
+            try { Stop-Process -Id $tProc.Id -Force -ErrorAction SilentlyContinue } catch {}
+        }
+    }
+
+    if (-not $origin) {
+        $ssh = (Get-Command ssh.exe -ErrorAction SilentlyContinue).Source
+        if ($ssh) {
+            Write-Warning 'Cloudflare quick tunnel rate-limited (429). Falling back to localhost.run SSH tunnel...'
+            $tProc = Start-Process $ssh -ArgumentList @('-o','StrictHostKeyChecking=no','-o','UserKnownHostsFile=NUL','-o','ServerAliveInterval=30','-o','ExitOnForwardFailure=yes','-R','80:127.0.0.1:5182','nokey@localhost.run') -WindowStyle Hidden -RedirectStandardOutput $tunnelOut -RedirectStandardError $tunnelLog -PassThru
+            for ($attempt = 0; $attempt -lt 30 -and -not $origin; $attempt++) {
+                $outText = (Get-Content -LiteralPath $tunnelOut -Raw -ErrorAction SilentlyContinue) + "`n" + (Get-Content -LiteralPath $tunnelLog -Raw -ErrorAction SilentlyContinue)
+                $match = [regex]::Match($outText, 'https://[a-z0-9-]+\.lhr\.life')
+                if ($match.Success) {
+                    $origin = $match.Value
+                    $tunnel = $tProc
+                    $started += $tunnel
+                } elseif ($tProc.HasExited) {
+                    break
+                } else {
+                    Start-Sleep -Milliseconds 500
+                }
+            }
+            if (-not $origin -and -not $tProc.HasExited) {
+                try { Stop-Process -Id $tProc.Id -Force -ErrorAction SilentlyContinue } catch {}
+            }
+        }
+    }
+
+    if (-not $origin) { throw 'Could not obtain a tunnel URL from Cloudflare (429) or localhost.run. Check tunnel-error.log.' }
     & $node (Join-Path $webRoot 'scripts/configure-vercel.mjs') $origin
     if ($LASTEXITCODE -ne 0) { throw 'Could not update vercel.json' }
     @{ backend = $backend.Id; web = $web.Id } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $demo 'services.json')
-    $tunnel.Id | Set-Content -LiteralPath (Join-Path $demo 'tunnel.pid')
-    $origin | Set-Content -LiteralPath (Join-Path $demo 'origin.txt')
-    Write-Output 'Demo is running. Deploy SC-Project-main to Vercel again to use the new tunnel URL.'
+    if ($tunnel) { $tunnel.Id | Set-Content -LiteralPath $tunnelPidFile }
+    $origin | Set-Content -LiteralPath $originFile
+    Write-Output "Demo is running at $origin. Deploy SC-Project-main to Vercel again to use this tunnel URL."
 } catch {
     foreach ($process in $started) {
         if (-not $process.HasExited) { & taskkill.exe /PID $process.Id /T /F | Out-Null }

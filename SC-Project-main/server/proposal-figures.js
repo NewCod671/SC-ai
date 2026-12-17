@@ -140,8 +140,8 @@ export function timelineGrid(tasks){
 export function timelineFigure(phases,tasks=[]){
   const grid=timelineGrid(tasks);
   if(grid.columns){
-    const height=92+grid.rows.length*44,{canvas,ctx}=surface(height);
-    label(ctx,"PROJECT TIMELINE",20,34,width-40,"bold 28px Arial","left");
+    const height=50+grid.rows.length*44,{canvas,ctx}=surface(height);
+    ctx.translate(0,-42); // The document already has a timeline heading.
     const left=660,span=width-left-20;
     ctx.fillStyle="#404040";ctx.fillRect(15,48,width-30,38);
     for(const [text,x,w] of [["Code",20,75],["Description",100,310],["Start",420,115],["End",540,115]])label(ctx,text,x,73,w,"bold 19px Arial","left","#fff");

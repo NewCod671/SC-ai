@@ -1,3 +1,4 @@
+import {isWorkday} from "../shared/work-calendar.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
@@ -17,7 +18,7 @@ const clean=v=>String(v??"").trim(), key=v=>clean(v).toLowerCase().replace(/[^a-
 const tbc="[TO BE CONFIRMED]", DAY=86400000;
 const date=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||"")?Date.parse(v+"T00:00:00Z"):NaN;
 const fmt=v=>Number.isFinite(date(v))?new Date(date(v)).toLocaleDateString("en-GB",{timeZone:"UTC"}):"TBC";
-const weekday=d=>![0,6].includes(new Date(d).getUTCDay());
+const weekday=isWorkday;
 const total=n=>Math.round(n*100)/100;
 const hasThirdParties=/\b(?:third[- ]part(?:y|ies)|3rd part(?:y|ies))\b/i;
 function gantt(groups,tasks,service){
@@ -94,8 +95,9 @@ export async function exportKickoffTemplate(data){
  const tasks=(data.phases||[]).map(t=>planningTask(t,team,planningWorksheet(plan.delivery_mode)));
  if(!groups.length||groups.length>4||tasks.some(t=>!groups.some(g=>g.id===t.section_id)))throw Error("Kick-off reference supports one to four phase groups. Review Manload.");
  if(!team.length)throw Error("Select team members in Manload before exporting Kick-off.");
- const customer=plan.manload_customer_name||project.client||tbc,code=plan.manload_project_code||project.id,service=plan.manload_service_name||data.brief?.service_name||project.name;
- const duration=total(groups.reduce((n,g)=>n+Number(g.duration_days||0),0)),md=total(tasks.reduce((n,t)=>n+Number(t.mandays||0),0));
+ const customer=plan.manload_customer_name||project.client||tbc,code=plan.manload_project_code||project.project_code||project.id,service=plan.manload_service_name||data.brief?.service_name||project.name;
+ const starts=tasks.map(t=>t.start_date).filter(Boolean).sort(),ends=tasks.map(t=>t.end_date).filter(Boolean).sort();
+ const duration=(starts.length===tasks.length&&ends.length===tasks.length&&workingDaysBetween(starts[0],ends.at(-1)))||total(groups.reduce((n,g)=>n+Number(g.duration_days||0),0)),md=total(tasks.reduce((n,t)=>n+Number(t.mandays||0),0));
  const scope=kickoffScope(data.brief?.is_approved===1?data.brief.project_scope:"",planningWorksheet(plan.delivery_mode)==="offsiteSheet"?plan.offsite_scope:plan.onsite_scope,project.scope_of_work,data.brief?.project_scope);
  // The client logo is not available in the project data. Use its name inside the same original image slot.
  const logo=createCanvas(1500,530),lc=logo.getContext("2d");lc.fillStyle="#30343B";lc.textAlign="center";lc.textBaseline="middle";lc.font="bold 180px Arial";lc.fillText(customer,750,230,1450);lc.font="100px Arial";lc.fillText(code,750,400,1450);
@@ -114,7 +116,7 @@ export async function exportKickoffTemplate(data){
  let sowLines=normalized.split(/\n+/).flatMap(v=>explicitBullets?[v.replace(/^\s*[-•]\s*/,"")]:v.split(/(?<=[.!?])\s+(?=[A-Z])/)).map(v=>v.replace(/\s+/g," ").trim()).filter(Boolean);
  if(!scope)sowLines.push("Project scope: "+tbc);
  // Structured values are added only when they are not already stated in the SOW.
- if(!/\b(?:\d+\s*(?:st|nd|rd|th)?\s*(?:certification|cert\b)|first certification|recertification|re-certification|certification type)\b/i.test(scope))sowLines.push("Certification type: "+tbc);
+ if(!/\b(?:\d+\s*(?:st|nd|rd|th)?\s*(?:certification|cert\b)|first certification|recertification|re-certification|certification type)\b/i.test(scope))sowLines.push("Certification type: "+(data.engagement?.certification_type||tbc));
  const department=clean(plan.in_scope_departments),headcount=plan.in_scope_headcount;
  if(department&&!/\bdepartments?\b/i.test(scope))sowLines.push("Departments: "+department);
  const hasHeadcount=headcount!==null&&headcount!==undefined&&headcount!=="";
@@ -129,7 +131,7 @@ export async function exportKickoffTemplate(data){
  if(clean(plan.communications_language)&&!/\b(?:comms|communications?)\b/i.test(scope))sowLines.push("Communications: "+clean(plan.communications_language));
  if(clean(plan.document_language)&&!/\b(?:documents?|doc)\b/i.test(scope))sowLines.push("Documents: "+clean(plan.document_language));
  const scopeRow={label:"SOW:",lines:sowLines.map(v=>"- "+v)};
- const rows4=[{label:"Objective:",lines:[objective]},{label:"Service Name:",lines:[service]},scopeRow,{label:"Duration:",lines:[duration+" Days"]},{label:"Man-days:",lines:[md+" Man-days"]}];
+ const rows4=[{label:"Objective:",lines:[objective]},{label:"Service Name:",lines:[service]},scopeRow,{label:"Duration:",lines:[duration+(duration===1?" Day":" Days")]},{label:"Man-days:",lines:[md+" Man-days"]}];
  // Calculate available vertical space using the original textbox geometry and explicit wrapping.
  const measure=createCanvas(1,1).getContext("2d");
  function layoutAt(font){

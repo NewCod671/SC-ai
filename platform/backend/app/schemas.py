@@ -24,7 +24,7 @@ class Strict(BaseModel):
 
 class Context(Strict):
     company: str = Field(min_length=1, max_length=200)
-    business_type: str = Field(min_length=1, max_length=200)
+    business_type: str = Field(default='', max_length=200)
     departments: list[str] = Field(default_factory=list, max_length=30)
     it_systems: list[str] = Field(default_factory=list)
     data_types: list[str] = Field(default_factory=list)
@@ -69,6 +69,7 @@ class ChecklistSetupInput(Strict):
         return names
 
 class Answer(Strict):
+    interviewee: str = Field(default="", max_length=200, exclude_if=lambda v: not v)
     status: Literal['unanswered', 'yes', 'partial', 'no', 'na'] = 'unanswered'
     text: str = Field(default='', max_length=20000)
 

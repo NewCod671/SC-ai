@@ -55,3 +55,15 @@ test("draft proposes role-specific auditees and full non-overlapping daily sched
    assert.ok(rows.every(row=>row.getElementsByTagName("w:cantSplit").length));
  }
 });
+
+test("Custom working days change the Word agenda across Thai holidays without editing saved dates",async()=>{
+  const input={...data,auditStart:"2027-04-12",auditDays:3};
+  assert.deepEqual(auditPlanInputs(input).dates,["2027-04-12","2027-04-16","2027-04-19"]);
+  const zip=await JSZip.loadAsync(await exportAuditPlanTemplate(input));
+  const doc=new DOMParser().parseFromString(await zip.file("word/document.xml").async("string"),"application/xml");
+  const lines=Array.from(doc.getElementsByTagName("w:t")).map(n=>n.textContent);
+  assert.equal(lines.filter(t=>/^Day \d+ – /.test(t)).length,3);
+  assert.ok(lines.some(t=>t.includes("three (3) days")));
+  assert.throws(()=>auditPlanInputs({...input,auditDays:61}));
+  assert.equal(auditPlanInputs(data).dates.length,4);
+});

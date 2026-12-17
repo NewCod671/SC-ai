@@ -20,7 +20,7 @@ function isSafeUrl(url) {
 }
 
 function renderInline(rawText) {
-  const escaped = escapeHtml(rawText);
+  const escaped = escapeHtml(rawText.replaceAll("\u0000", ""));
   const codeSpans = [];
   let text = escaped.replace(/`([^`\n]+)`/g, (_, code) => {
     const token = `\u0000CODE${codeSpans.length}\u0000`;
@@ -32,7 +32,9 @@ function renderInline(rawText) {
   text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (match, label, href) => {
     const unescapedHref = href.replace(/&amp;/g, "&");
     if (!isSafeUrl(unescapedHref)) return match;
-    return `<a href="${escapeHtml(unescapedHref)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+    const token = `\u0000CODE${codeSpans.length}\u0000`;
+    codeSpans.push(`<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`);
+    return token;
   });
 
   // Bold + Italic, Bold, Italic, Strikethrough

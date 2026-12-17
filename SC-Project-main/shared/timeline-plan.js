@@ -1,8 +1,9 @@
+import {isWorkday} from "../shared/work-calendar.js";
 // A proposed sequential schedule, not a record of client-agreed dates.
 // Phase durations are interpreted as working days; unused days are buffers.
 const DAY=86400000;
 const iso=t=>new Date(t).toISOString().slice(0,10);
-const weekday=t=>{const d=new Date(t).getUTCDay();return d!==0&&d!==6;};
+const weekday=isWorkday;
 const nextWorkday=t=>{while(!weekday(t))t+=DAY;return t;};
 function plusWorkdays(t,n){for(let i=0;i<n;i++)t=nextWorkday(t+DAY);return t;}
 export function proposeTimeline(startDate,sections,tasks){

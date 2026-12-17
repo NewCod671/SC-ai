@@ -1,8 +1,11 @@
+import {auditSchedule} from "../shared/work-calendar.js";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { nextDocumentWorkflowPage } from "../shared/workflow-order.js";
-import { projectDownloadFilename } from "../shared/download-filenames.js";
+import { projectDownloadFilename, responseFilename } from "../shared/download-filenames.js";
 import ExampleTemplatePanel from "./ExampleTemplatePanel.jsx";
 import ProjectDossierWorkspace from "./ProjectDossierWorkspace.jsx";
+import { IAClosePanel } from "./AuditWorkspace.jsx";
+import CarWorkbookPanel from "./CarWorkbookPanel.jsx";
 import { AlertCircle, ArrowDownToLine, BrainCircuit, Check, CheckCircle2, FileCheck2, FileText, LoaderCircle, Plus, RefreshCw, Save, Search, ShieldCheck, Upload, X } from "lucide-react";
 import { masterTemplateFields } from "../shared/masterTemplateFields.js";
 import "./project-documents.css";
@@ -95,6 +98,7 @@ const formFields = {
     ["references", "References and evidence sources", true]
   ],
   car_form: [
+    ["standard", "Audit standard", false], ["auditDates", "Audit dates", false],
     ["documentCode", "CAR / report number", false], ["revision", "Revision", false], ["issueDate", "Issue date", false],
     ["preparedBy", "Prepared by", false], ["preparedDate", "Prepared date", false], ["reviewedBy", "Reviewed by", false],
     ["reviewedDate", "Review date", false], ["approvedBy", "Approved by", false], ["approvedDate", "Approval date", false],
@@ -130,7 +134,12 @@ const formFields = {
 
 async function readResponse(response) {
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "The request could not be completed.");
+  if (!response.ok) {
+    if (data.error) throw new Error(data.error);
+    if (response.status === 413) throw new Error("The request payload is too large for the proxy (HTTP 413).");
+    if ([502, 503, 504, 530].includes(response.status)) throw new Error(`Backend tunnel or server is temporarily unreachable (HTTP ${response.status}).`);
+    throw new Error(`The request could not be completed (HTTP ${response.status}).`);
+  }
   return data;
 }
 
@@ -294,7 +303,7 @@ function DocumentCard({ document, project, userRole, userId, onUpdated, onEdit, 
   const [indexing, setIndexing] = useState(false);
   const [indexNotice, setIndexNotice] = useState("");
   const [error, setError] = useState("");
-  const canReview = ["admin", "manager", "reviewer"].includes(userRole);
+  const canReview = ["admin", "manager"].includes(userRole);
   const fields = useMemo(() => {
     try { return document.content_json ? JSON.parse(document.content_json) : {}; }
     catch { return {}; }
@@ -310,7 +319,7 @@ function DocumentCard({ document, project, userRole, userId, onUpdated, onEdit, 
       const url = URL.createObjectURL(blob);
       const anchor = window.document.createElement("a");
       anchor.href = url;
-      anchor.download = endpoint.includes("/source") ? document.source_filename : response.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/i)?.[1]||projectDownloadFilename(project,document.document_type,exportFormats[document.document_type]);
+      anchor.download = endpoint.includes("/source") ? document.source_filename : responseFilename(response)||projectDownloadFilename(project,document.document_type,exportFormats[document.document_type]);
       anchor.click();
       URL.revokeObjectURL(url);
     } catch (e) { setError(e.message); }
@@ -368,6 +377,8 @@ export function ProjectDocumentSources({ category, project, userRole, userId }) 
 
 export default function ProjectDocumentsWorkspace({ mode, userRole, userId, initialProjectId = "", onProjectChange, navigate, allowedPages = [] }) {
   const category = mode;
+  const isClose = category === "close";
+  const isCar = category === "car";
   const [projects, setProjects] = useState([]);
   const [projectId, setProjectId] = useState("");
   useEffect(() => {
@@ -381,7 +392,7 @@ export default function ProjectDocumentsWorkspace({ mode, userRole, userId, init
   const [confirmProjectId, setConfirmProjectId] = useState("");
   const [editingDocumentId, setEditingDocumentId] = useState(null);
   const [saving, setSaving] = useState(false);
-  const { documents, confirmedFindings, updateDocuments, loading, error, reload } = useProjectDocuments(category, projectId);
+  const { documents, confirmedFindings, updateDocuments, loading, error, reload } = useProjectDocuments(category, isClose || isCar ? "" : projectId);
   const [findingId, setFindingId] = useState("");
   const [loadingDraftInputs, setLoadingDraftInputs] = useState(false);
   const inputRequest = useRef(0);
@@ -390,7 +401,7 @@ export default function ProjectDocumentsWorkspace({ mode, userRole, userId, init
     setLoadingDraftInputs(false);
     return () => { inputRequest.current++; };
   }, [projectId, documentType]);
-  const canReview = ["admin", "manager", "reviewer"].includes(userRole);
+  const canReview = ["admin", "manager"].includes(userRole);
   const project = useMemo(() => projects.find(row => row.id === projectId) || null, [projects, projectId]);
 
   useEffect(() => {
@@ -482,14 +493,16 @@ export default function ProjectDocumentsWorkspace({ mode, userRole, userId, init
     }
   };
   const [auditExporting,setAuditExporting]=useState(false);
+  const [auditOverride,setAuditOverride]=useState({});
+  const override=auditOverride.id===projectId?auditOverride:{};
   const downloadAuditPlan=async()=>{
     if(!project||auditExporting)return;
     setAuditExporting(true);setPageError("");setNotice("");
     try{
-      const r=await fetch(`/api/planning/projects/${encodeURIComponent(project.id)}/template-export/audit_plan`);
+      const r=await fetch(`/api/planning/projects/${encodeURIComponent(project.id)}/template-export/audit_plan${override.days?"?"+new URLSearchParams({days:override.days,start:override.start}):""}`);
       if(!r.ok)throw Error((await r.json().catch(()=>({}))).error||"Audit Plan export failed.");
       const url=URL.createObjectURL(await r.blob()),a=document.createElement("a");
-      const filename=r.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/i)?.[1]||projectDownloadFilename(project,"audit_plan","docx");
+      const filename=responseFilename(r)||projectDownloadFilename(project,"audit_plan","docx");
       a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
       setNotice("Audit Plan draft downloaded.");
     }catch(e){setPageError(e.message);}finally{setAuditExporting(false);}
@@ -513,21 +526,31 @@ export default function ProjectDocumentsWorkspace({ mode, userRole, userId, init
     return ()=>{alive=false;};
   },[projectId,canUseAuditInputs,auditRefresh]);
 
+  let auditPreview;
+  if(override.id){try{auditPreview=auditSchedule(override.start,Number(override.days));}catch{/* Invalid input disables export. */}}
   const documentCards = <div className="project-doc-list">{documents.map(document => <DocumentCard key={document.id} document={document} project={project} userRole={userRole} userId={userId} onUpdated={updateDocument} onEdit={editDraft} showIndexing={!isAuditPlan}/>)}</div>;
 
   return <section className="module-page project-documents-page">
-    {!isAuditPlan && <div className="module-heading"><span className="module-icon blue"><FileCheck2 size={24}/></span><div><small>SC WORKFLOW</small><h2>{categoryTitles[category] || "Project Documents"}</h2><p>Read project sources locally, create working drafts, and export Office files.</p></div></div>}
+    {!isAuditPlan && <div className="module-heading"><span className="module-icon blue"><FileCheck2 size={24}/></span><div><small>SC WORKFLOW</small><h2>{categoryTitles[category] || "Project Documents"}</h2><p>{isClose ? "Generate an IACLOSE presentation from the linked checklist and project documents." : isCar ? "Generate a multi-sheet CAR workbook (File 9 format — 1 sheet per finding) with Colab AI-shortened audit findings." : "Read project sources locally, create working drafts, and export Office files."}</p></div></div>}
     {pageError && <div className="auth-error project-doc-alert"><AlertCircle size={15}/><span>{pageError}</span></div>}
     {notice && <div className="project-doc-success"><CheckCircle2 size={15}/><span>{notice}</span><button className="icon-button" aria-label="Dismiss notice" onClick={() => setNotice("")}><X size={14}/></button></div>}
     {loadingProjects ? <div className="empty-state"><LoaderCircle className="spin" size={21}/><b>Loading accessible projects...</b></div> : !projects.length ? <div className="notice"><ShieldCheck size={18}/><div><b>No accessible projects</b><p>Create a project or ask an administrator to assign your project access first.</p></div></div> : <>
       <div className="project-doc-project-picker panel"><label htmlFor="project-doc-project">Project</label><select id="project-doc-project" value={projectId} onChange={e => selectProject(e.target.value)} disabled={auditExporting}>{projects.map(row => <option key={row.id} value={row.id}>{row.name} · {row.client} · {row.project_code||row.id}</option>)}</select><button className="secondary-button" onClick={()=>{reload();setAuditRefresh(n=>n+1);}} disabled={loading||auditInputsLoading||auditExporting}><RefreshCw size={14}/> Refresh</button></div>
       {project && <>
+        {isClose&&<IAClosePanel projectId={project.id} userRole={userRole} refreshKey={auditRefresh}/>}
+        {isCar&&<CarWorkbookPanel projectId={project.id} userRole={userRole} refreshKey={auditRefresh}/>}
         {category==="audit_plan"&&<section className="panel project-doc-panel">
           <div className="panel-heading"><div><h3>Audit plan details</h3><p>Review the proposed agenda, lead auditor, client attendees and time zone in Word before issuing.</p></div></div>
           {!canUseAuditInputs ? <p>Manload access is required to generate the reference-template document.</p> : <>
             {auditInputsLoading&&<p role="status">Checking saved project details…</p>}
             {auditInputsError&&<div className="auth-error" role="alert">{auditInputsError}</div>}
             {auditInputs?.projectId===projectId&&<div className="project-doc-form">
+              <div className="audit-plan-input-grid">
+                <label>Audit start<input type="date" value={override.start??auditInputs.dates[0]??""} onChange={e=>setAuditOverride({id:projectId,start:e.target.value,days:override.days||auditInputs.dates.length||1})}/></label>
+                <label>Working days<input type="number" min="1" max="60" value={override.days??(auditInputs.dates.length||"")} onChange={e=>setAuditOverride({id:projectId,start:override.start??auditInputs.dates[0]??"",days:e.target.value})}/></label>
+                <button className="secondary-button" onClick={()=>setAuditOverride({})}>Use saved dates</button>
+              </div>
+              {override.id&&<p role="status">{auditPreview?"Word draft only · "+auditPreview.join(", ")+" · Timeline unchanged.":"Choose a start date and 1–60 working days."}</p>}
               <dl className="audit-plan-input-grid">
                 <div><dt>Audit schedule</dt><dd>{auditInputs.dates?.length?`${auditInputs.dates.length} working ${auditInputs.dates.length===1?"day":"days"}`:"To confirm"}</dd><dd>{auditInputs.dates?.length?`${auditInputs.dates[0]}${auditInputs.dates.length>1?" to "+auditInputs.dates.at(-1):""}`:"Set dates in Proposal → Timeline"}</dd><dd>{auditInputs.explicit?"Approved audit brief":"Internal Audit activity"}</dd></div>
                 <div><dt>Audit method</dt><dd>{auditInputs.mode==="[TO BE CONFIRMED]"?"To confirm":auditInputs.mode}</dd></div>
@@ -542,13 +565,13 @@ export default function ProjectDocumentsWorkspace({ mode, userRole, userId, init
                 <ProjectDossierWorkspace project={project} fieldIds={auditPlanDossierFields} onSaved={()=>setAuditRefresh(n=>n+1)}/>
               </details>
             </div>}
-            <div className="project-doc-actions"><button className="primary-button" type="button" disabled={auditExporting||auditInputsLoading||auditInputs?.projectId!==projectId||!auditInputs?.hasPlan} onClick={downloadAuditPlan}><ArrowDownToLine size={14}/>{auditExporting?"Preparing…":"Generate & Download Audit Plan (.docx)"}</button>{auditInputs?.projectId===projectId&&(!auditInputs.hasScope||!auditInputs.assigned?.length)&&<button className="secondary-button" type="button" onClick={()=>navigate?.("Manload",projectId)}>Open Manload</button>}{allowedPages.includes("Proposal")&&auditInputs?.projectId===projectId&&(!auditInputs.dates?.length||auditInputs.conflict)&&<button className="secondary-button" type="button" onClick={()=>navigate?.("Proposal",projectId)}>Open Proposal Timeline</button>}</div>
+            <div className="project-doc-actions"><button className="primary-button" type="button" disabled={Boolean(override.id&&!auditPreview)||auditExporting||auditInputsLoading||auditInputs?.projectId!==projectId||!auditInputs?.hasPlan} onClick={downloadAuditPlan}><ArrowDownToLine size={14}/>{auditExporting?"Preparing…":"Generate & Download Audit Plan (.docx)"}</button>{auditInputs?.projectId===projectId&&(!auditInputs.hasScope||!auditInputs.assigned?.length)&&<button className="secondary-button" type="button" onClick={()=>navigate?.("Manload",projectId)}>Open Manload</button>}{allowedPages.includes("Proposal")&&auditInputs?.projectId===projectId&&(!auditInputs.dates?.length||auditInputs.conflict)&&<button className="secondary-button" type="button" onClick={()=>navigate?.("Proposal",projectId)}>Open Proposal Timeline</button>}</div>
           </>}
         </section>}
-        {category!=="audit_plan"&&<ExampleTemplatePanel key={projectId} category={category} projectId={projectId}/>}
-        {category!=="audit_plan"&&<><ImportSourcePanel category={category} project={project} onImported={document => { if (document.project_id === project.id) updateDocuments(project.id, current => [document, ...current]); }}/>
+        {!isAuditPlan&&!isClose&&!isCar&&<ExampleTemplatePanel key={projectId} category={category} projectId={projectId}/>}
+        {!isAuditPlan&&!isClose&&!isCar&&<><ImportSourcePanel category={category} project={project} onImported={document => { if (document.project_id === project.id) updateDocuments(project.id, current => [document, ...current]); }}/>
         <DocumentIntelligencePanel project={project}/></>}
-        {editableTypes.length > 0 && (category!=="audit_plan"||editingDocumentId) && <section className="panel project-doc-panel">
+        {!isClose && !isCar && editableTypes.length > 0 && (category!=="audit_plan"||editingDocumentId) && <section className="panel project-doc-panel">
           <div className="panel-heading"><div><h3>{editingDocumentId ? "Edit Draft" : "Create a Structured Working Draft"}</h3><p>{isAuditPlan?"Edit this saved draft.":"Prepare and review project-specific content before exporting the draft."}</p></div><FileText size={18}/></div>
           {error && <div className="auth-error project-doc-alert"><AlertCircle size={15}/><span>{error}</span></div>}
           <form className="project-doc-form" onSubmit={saveDraft}>
@@ -572,7 +595,7 @@ export default function ProjectDocumentsWorkspace({ mode, userRole, userId, init
             <div className="project-doc-actions"><button className="primary-button" type="submit" disabled={saving || confirmProjectId !== project.id}><Save size={14}/>{saving ? "Saving..." : editingDocumentId ? "Save draft revision" : "Save draft"}</button>{editingDocumentId && <button className="secondary-button" type="button" onClick={() => { setEditingDocumentId(null); setFields(blankFields(documentType)); setConfirmProjectId(""); }}>Cancel edit</button>}<span>{canReview ? "A reviewer must review the draft before it is issued." : "A Reviewer, Manager or Admin must review this draft before issue."}</span></div>
           </form>
         </section>}
-        {isAuditPlan ? <>
+        {!isClose && !isCar && (isAuditPlan ? <>
           {error && !editingDocumentId && <div className="auth-error project-doc-alert" role="alert"><AlertCircle size={15}/><span>Saved documents could not be loaded. {error}</span></div>}
           {documents.length > 0 && <details key={projectId} className="panel project-doc-panel project-doc-disclosure">
             <summary>Saved supporting documents ({documents.length})</summary>
@@ -582,7 +605,7 @@ export default function ProjectDocumentsWorkspace({ mode, userRole, userId, init
           <div className="panel-heading"><div><h3>Project Document Register</h3><p>Imported files and drafts visible only in {project.name}.</p></div><div className="project-doc-heading-actions"><span className="planning-count">{documents.length} documents</span><button className="secondary-button" onClick={reload} disabled={loading}><RefreshCw size={14}/> Refresh</button></div></div>
           {error && <div className="auth-error project-doc-alert"><AlertCircle size={15}/><span>{error}</span></div>}
           {loading ? <div className="empty-state"><LoaderCircle className="spin" size={20}/><b>Loading project documents...</b></div> : !documents.length ? <div className="empty-state"><FileText size={22}/><b>No documents yet</b><span>Import a source or save a structured draft for this project.</span></div> : documentCards}
-        </section>}
+        </section>)}
         {nextPage&&allowedPages.includes(nextPage)&&<div className="project-doc-actions"><button className={isAuditPlan?"secondary-button":"primary-button"} type="button" disabled={saving||loadingDraftInputs||auditExporting} onClick={()=>navigate?.(nextPage,projectId)}>Continue to {nextPage}</button></div>}
       </>}
     </>}

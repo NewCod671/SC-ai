@@ -12,6 +12,28 @@ from hashlib import sha256
 import json
 import re
 from . import knowledge
+from pathlib import Path
+
+
+def _implementation_examples():
+    path = Path(__file__).resolve().parents[1] / 'agent_skills' / 'information-security-manager-iso27001' / 'audit-guidance.json'
+    groups = json.loads(path.read_text(encoding='utf-8'))
+    return {cid: example for ids, example in groups.items() for cid in ids.split()}
+
+
+_ISO_EXAMPLES = _implementation_examples()
+
+
+def implementation_context(profile, control_id):
+    if not profile or profile.id != 'iso27001-2022':
+        return {}
+    example = _ISO_EXAMPLES.get(control_id)
+    if not example:
+        return {}
+    return {'implementation_examples': (
+        'Optional context only. Never require an example or infer a missing fact or finding from its absence. '
+        'Use only the selected requirement. ' + example
+    )}
 
 
 @dataclass(frozen=True)

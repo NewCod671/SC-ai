@@ -6,7 +6,11 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://refused-arrive-useful-myth.trycloudflare.com/api/:path*"
+      "destination": "https://reliable-statements-brad-originally.trycloudflare.com/api/:path*"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
     }
   ]
 }

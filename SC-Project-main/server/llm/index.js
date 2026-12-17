@@ -65,7 +65,10 @@ function endpoint(baseUrl, path) {
 function buildHeaders(config) {
   const headers = { "Content-Type": "application/json" };
   if (config.apiKey) headers.Authorization = `Bearer ${config.apiKey}`;
-  if (config.provider === "colab") headers["ngrok-skip-browser-warning"] = "true";
+  if (config.provider === "colab") {
+    headers["ngrok-skip-browser-warning"] = "true";
+    headers["X-Pinggy-No-Screen"] = "1";
+  }
   return headers;
 }
 
@@ -124,15 +127,51 @@ async function requestColabChat(url, body, { fetchImpl, timeoutMs, headers }) {
   try {
     const response = await fetchImpl(url, {
       method: "POST",
-      headers: { ...headers, Accept: "text/event-stream, application/json" },
-      body: JSON.stringify({ ...body, stream: true }),
+      headers: { ...headers, Accept: "text/event-stream, application/json", "X-Async-Job": "1" },
+      body: JSON.stringify({ ...body, stream: true, async_job: true }),
       signal: controller.signal,
     });
     const contentType = String(response.headers?.get("content-type") || "").toLowerCase();
     if (!response.ok) {
       const payload = await response.json().catch(() => ({}));
       const detail = payload?.error?.message || payload?.detail || payload?.message || `HTTP ${response.status}`;
-      throw new Error(`AI request failed: ${detail}`);
+      const hint = (response.status === 504 || response.status === 524 || /proxy read timeout/i.test(String(detail)))
+        ? " (Ensure the latest SC_Colab_LLM_Server.ipynb is running on Colab and the app server was restarted.)"
+        : "";
+      throw new Error(`AI request failed: ${detail}${hint}`);
+    }
+    if (response.status === 202) {
+      const accepted = await response.json().catch(() => ({}));
+      const jobId = String(accepted?.job_id || "").trim();
+      if (!jobId) throw new Error("AI request failed: Colab server returned 202 without job_id.");
+      const baseOrigin = url.replace(/\/v1\/chat\/completions(?:\?.*)?$/i, "");
+      const jobUrl = endpoint(baseOrigin, `/v1/chat/jobs/${encodeURIComponent(jobId)}`);
+      const startedAt = Date.now();
+      while (Date.now() - startedAt < maxTotalMs) {
+        resetIdleTimer();
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        const pollController = new AbortController();
+        const pollTimer = setTimeout(() => pollController.abort(), 30_000);
+        let pollRes;
+        try {
+          pollRes = await fetchImpl(jobUrl, { method: "GET", headers, signal: pollController.signal });
+        } finally {
+          clearTimeout(pollTimer);
+        }
+        const pollPayload = await pollRes.json().catch(() => ({}));
+        if (!pollRes.ok) {
+          const detail = pollPayload?.error?.message || pollPayload?.detail || pollPayload?.message || `HTTP ${pollRes.status}`;
+          throw new Error(`AI request failed: ${detail}`);
+        }
+        if (pollPayload?.status === "done") {
+          const result = pollPayload.result || {};
+          return { ...result, usage: normalizeOpenAiUsage(result?.usage) };
+        }
+        if (pollPayload?.status === "error") {
+          throw new Error(`AI request failed: ${pollPayload?.error || "Colab job failed"}`);
+        }
+      }
+      throw new Error(`AI request timed out after ${Math.round(maxTotalMs / 1000)} seconds. Please retry.`);
     }
     if (contentType.includes("text/event-stream") && response.body) {
       const reader = response.body.getReader();
@@ -202,7 +241,10 @@ export async function llmStatus({ env = process.env, fetchImpl = fetch } = {}) {
   try {
     const reqHeaders = {};
     if (config.apiKey) reqHeaders.Authorization = `Bearer ${config.apiKey}`;
-    if (isColab) reqHeaders["ngrok-skip-browser-warning"] = "true";
+    if (isColab) {
+      reqHeaders["ngrok-skip-browser-warning"] = "true";
+      reqHeaders["X-Pinggy-No-Screen"] = "1";
+    }
     const response = await fetchImpl(endpoint(config.baseUrl, "/v1/models"), { method: "GET", headers: reqHeaders, signal: AbortSignal.timeout(isColab ? 5_000 : 3_000) });
     reachable = response.ok;
     if (reachable) {
@@ -233,6 +275,14 @@ export async function llmStatus({ env = process.env, fetchImpl = fetch } = {}) {
     availableModels: models,
     reason,
   };
+}
+
+export function planningChat(options = {}) {
+  const env = options.env || process.env;
+  if (!env.LLM_BASE_URL?.trim() || !env.LLM_API_KEY?.trim()) {
+    throw new Error("Configure the Colab URL and API key before generating planning documents.");
+  }
+  return chat({ ...options, env: { ...env, LLM_PROVIDER: "colab" } });
 }
 
 export async function chat({ messages, system, model, temperature = 0.2, maxTokens = 2_000, timeoutMs, env = process.env, fetchImpl = fetch } = {}) {

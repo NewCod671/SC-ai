@@ -1,5 +1,11 @@
+import { activeReport, reportJob, startReport } from "./server/report-jobs.js";
+import { writeAuditNarrative } from "./server/audit-narrative.js";
+import { assessmentResult } from "./shared/assessment-result.js";
+import {engagementType,services} from "./shared/engagement.js";
+import {mergeManloadWorksheetAllocations} from "./shared/manload.js";
+import {missingProposalFields,scheduleMatches} from "./shared/proposal.js";
 import { normalizeReportProfile } from "./shared/report-profile.js";
-import { projectDownloadFilename } from "./shared/download-filenames.js";
+import { projectDownloadFilename, downloadDisposition } from "./shared/download-filenames.js";
 import { formatProfessionalRole, normalizeProfileLevel } from "./shared/team-profile.js";
 import { deleteTeamProfileRecord } from "./server/team-profile-service.js";
 import { manloadProposal, exportManloadProposal, proposalSchema, mergeManloadProposalEdits, proposalPreparer } from "./server/manload-proposal.js";
@@ -12,7 +18,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes, createHash } from "node:crypto";
 import fs from "node:fs";
-import { buildChecklistAuditReport, buildIAClose } from "./server/audit-report.js";
+import {timelineSource} from "./server/audit-source.js";
+import { buildChecklistAuditReport, buildIAClose, savedRunChartSummary } from "./server/audit-report.js";
+import { mergeAuditReportMarkdown, parseAuditReportDocumentXml, parseAuditReportDocx } from "./server/audit-report-template.js";
+import { buildWorkflowContext } from "./server/project-workflow-context.js";
+import { buildCarWorkbookData, exportCarWorkbookTemplate, summarizeCarFindingsWithAI } from "./server/car-template.js";
 import {
   createProjectDocumentMarkdown,
   exportMarkdownProjectDocument,
@@ -30,7 +40,7 @@ import {
 import { manloadRoleSlots, manloadWorkbookLayout, orderManloadTeam } from "./shared/manload.js";
 import { exampleTemplates, openExampleTemplate, editExampleTemplate } from "./server/example-templates.js";
 import { planningTask, planningWorksheet, workingDaysBetween, unassignedAllocationTasks } from "./server/planning-data.js";
-import { chat as localAIChat, embed as localAIEmbed, llmStatus as getLocalAIStatus } from "./server/llm/index.js";
+import { planningChat, chat as localAIChat, embed as localAIEmbed, llmStatus as getLocalAIStatus } from "./server/llm/index.js";
 import { activityReviewChatOptions, validateActivityReview } from "./server/llm/manload-scope.js";
 import { summarizeManload } from "./server/llm/manload-summary.js";
 import { trackLocalAIUsage } from "./server/llm/usage.js";
@@ -43,7 +53,7 @@ import { exportTechnicalProposalDocx, validateProposalDraft } from "./server/pro
 import { suggestKickoffDeliveryActivities } from "./server/kickoff-delivery.js";
 import { kickoffScope } from "./shared/kickoff-scope.js";
 import { workflowOrder } from "./shared/workflow-order.js";
-import { auditPlanInputs, auditPlanDetails } from "./server/audit-plan-template.js";
+import { auditPlanInputs, auditPlanDetails, scopeDepartments } from "./server/audit-plan-template.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Load optional local environment variables without adding a runtime dependency. Secrets stay server-side.
@@ -326,9 +336,14 @@ db.exec(`
 db.exec(`CREATE TABLE IF NOT EXISTS project_assessments (
   project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
   assessment_id TEXT NOT NULL UNIQUE,
-  created_by INTEGER REFERENCES users(id),
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );`);
+db.exec(`CREATE TABLE IF NOT EXISTS checklist_interviewees (
+  assessment_id TEXT NOT NULL REFERENCES project_assessments(assessment_id) ON DELETE CASCADE,
+  control_id TEXT NOT NULL, names TEXT NOT NULL,
+  PRIMARY KEY(assessment_id,control_id)
+)`);
 ensureKnowledgeSchema(db);
 ensureDossierSchema(db);
 db.exec(`
@@ -472,13 +487,23 @@ if (!auditColumns.includes('role_snapshot')) db.exec("ALTER TABLE audit_log ADD 
 
 const app = express();
 app.disable("x-powered-by");
-app.use(helmet({ contentSecurityPolicy: false }));
+const staticWeb = process.env.NODE_ENV === "production" || process.argv.includes("--static");
+app.set("trust proxy", "loopback");
+app.use(helmet({ contentSecurityPolicy: {
+  directives: {
+    "script-src": ["'self'", ...(staticWeb ? [] : ["'unsafe-inline'"])],
+    "connect-src": ["'self'", ...(staticWeb ? [] : ["ws:", "wss:"])],
+    "img-src": ["'self'", "data:", "blob:"],
+    "upgrade-insecure-requests": null
+  }
+} }));
 const manloadImportPreviews = new Map();
 const projectDocumentImportLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false, message: { error: "Project document import limit reached. Please wait before importing more files." } });
 app.use("/api/project-documents/projects/:projectId/import", projectDocumentImportLimiter, express.json({ limit: "18mb" }));
 const manloadImportLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 15, standardHeaders: true, legacyHeaders: false, message: { error: "Manload import limit reached. Please wait before importing another workbook." } });
 app.use("/api/planning/projects/:projectId/manload/import-preview", manloadImportLimiter, express.json({ limit: "18mb" }));
 app.use("/api/projects", express.json({ limit: "18mb" }));
+app.use("/api/audit/projects/:projectId/documents/import", express.json({ limit: "36mb" }));
 // Keep normal API request bodies small; only file imports get the larger bounded JSON payload.
 app.use(express.json({ limit: "4mb" }));
 const sessionDuration = 8 * 60 * 60 * 1000;
@@ -493,7 +518,8 @@ const logAction = (userId, action, entity, entityId = null, actorUsername = null
 function cookieValue(req, name) {
   const raw = req.headers.cookie || "";
   const item = raw.split(";").map(v => v.trim()).find(v => v.startsWith(name + "="));
-  return item ? decodeURIComponent(item.slice(name.length + 1)) : null;
+  try { return item ? decodeURIComponent(item.slice(name.length + 1)) : null; }
+  catch { return null; }
 }
 app.use((req, _res, next) => {
   const token = cookieValue(req, "sc.sid");
@@ -506,7 +532,7 @@ app.use((req, _res, next) => {
   }
   next();
 });
-const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false, message: { error: "Too many failed sign-in attempts. For your security, please wait 15 minutes before trying again." } });
+const loginLimiter = rateLimit({ skipSuccessfulRequests: true, windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false, message: { error: "Too many failed sign-in attempts. For your security, please wait 15 minutes before trying again." } });
 const stages = workflowOrder;
 const allPages = ["Dashboard", "Projects", ...stages.filter(page => page !== "Audit Plan" && page !== "CAR"), "Interview Questions", "AI Assistant"];
 const projectCreatorRoles = new Set(["admin", "manager"]);
@@ -745,6 +771,36 @@ function canAccessProject(user, projectId) {
   if (userHasPermission(user, "projects:view")) return true;
   return !!db.prepare("SELECT 1 FROM project_access WHERE user_id=? AND project_id=? LIMIT 1").get(user.id, projectId);
 }
+db.exec("CREATE TABLE IF NOT EXISTS iaclose_logos (project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE, png BLOB NOT NULL)");
+
+function clientLogo(projectId) {
+  const row = db.prepare("SELECT png FROM iaclose_logos WHERE project_id=?").get(projectId);
+  return row ? Buffer.from(row.png).toString("base64") : null;
+}
+
+app.route("/api/audit/projects/:projectId/iaclose-logo")
+  .all(requireAuth, requireAnyWorkflowPage(["Close Meeting","Audit Report"]), requireAuditProject, (req,res,next)=>{
+    res.setHeader("Cache-Control","private, no-store");
+    next();
+  })
+  .get((req,res)=>res.json({logo:clientLogo(req.auditProject.id)}))
+  .put((req,res)=>{
+    const logo = req.body?.logo;
+    if (logo === null) {
+      db.prepare("DELETE FROM iaclose_logos WHERE project_id=?").run(req.auditProject.id);
+      return res.json({logo:null});
+    }
+    const png = Buffer.from(typeof logo === "string" ? logo : "", "base64");
+    if (png.length < 45 || png.length > 2 * 1024 * 1024 ||
+        png.subarray(0,16).toString("hex") !== "89504e470d0a1a0a0000000d49484452" ||
+        ![16,20].every(offset=>png.readUInt32BE(offset)>0 && png.readUInt32BE(offset)<=1200) ||
+        png.subarray(-12).toString("hex") !== "0000000049454e44ae426082") {
+      return res.status(400).json({error:"Choose a valid logo image up to 2 MB after resizing."});
+    }
+    db.prepare("INSERT INTO iaclose_logos(project_id,png) VALUES (?,?) ON CONFLICT(project_id) DO UPDATE SET png=excluded.png").run(req.auditProject.id,png);
+    res.json({logo:png.toString("base64")});
+  });
+
 function requireAuditProject(req, res, next) {
   const project = db.prepare("SELECT id,name,client,stage,status,progress FROM projects WHERE id=?").get(req.params.projectId);
   if (!project) return res.status(404).json({ error: "Project not found." });
@@ -785,21 +841,65 @@ const cleanManloadCell = (value, limit) => String(value ?? "").slice(0, limit);
 const auditDraftLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false, keyGenerator: req => `user:${req.user.id}`, message: { error: "Audit document draft limit reached. Please wait up to 15 minutes before trying again." } });
 const planningDraftLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false, keyGenerator: req => `user:${req.user.id}`, message: { error: "Planning document draft limit reached. You can create up to 30 drafts every 15 minutes." } });
 function requireAuditReviewer(req, res, next) {
-  if (!["admin", "manager", "reviewer"].includes(req.user.role)) return res.status(403).json({error:"A Reviewer, Manager, or Admin must confirm briefs and issue documents."});
+  if (!["admin", "manager"].includes(req.user.role)) return res.status(403).json({error:"A Manager or Admin must confirm briefs and issue documents."});
   next();
+}
+function isCloseMeetingAuditDoc(doc) {
+  return doc?.model === "iaclose-template" || doc?.document_type === "close_summary";
+}
+function auditDocumentRequiredPage(doc) {
+  return isCloseMeetingAuditDoc(doc) ? "Close Meeting" : "Audit Report";
 }
 
 app.get("/api/audit/projects", requireAuth, requireWorkflowPage("Audit Report"), (req, res) => {
   res.setHeader("Cache-Control", "private, no-store");
   res.json({ projects: getAccessibleProjects(req.user) });
 });
-app.get("/api/audit/projects/:projectId", requireAuth, requireWorkflowPage("Audit Report"), requireAuditProject, (req, res) => {
-  const brief = db.prepare("SELECT standard,service_name,project_scope,locations,audit_start,audit_end,source_reference,is_approved,updated_by,approved_by,approved_at,updated_at FROM audit_project_briefs WHERE project_id=?").get(req.auditProject.id) || null;
-  const findings = db.prepare("SELECT id,control_ref,classification,department,title,evidence,evidence_source,impact,recommendation,owner,due_date,status,created_by,updated_by,created_at,updated_at FROM audit_findings WHERE project_id=? ORDER BY id DESC").all(req.auditProject.id);
-  const documents = db.prepare("SELECT id,document_type,title,content_markdown,model,review_status,created_by,reviewed_by,reviewed_at,created_at FROM audit_documents WHERE project_id=? ORDER BY id DESC LIMIT 20").all(req.auditProject.id);
+app.get("/api/audit/projects/:projectId", requireAuth, requireAnyWorkflowPage(["Audit Report", "Close Meeting"]), requireAuditProject, (req, res) => {
+  const canAuditReport = hasWorkflowPage(req.user, "Audit Report");
+  const canCloseMeeting = hasWorkflowPage(req.user, "Close Meeting");
+  const scope = cleanAuditField(req.query.scope, 30);
+  if (scope === "iaclose" && !canCloseMeeting) return res.status(403).json({ error: "You do not have permission to access the Close Meeting page." });
+  if ((scope === "audit_report" || scope === "car") && !canAuditReport) return res.status(403).json({ error: "You do not have permission to access the Audit Report page." });
+  const brief = canAuditReport ? (db.prepare("SELECT standard,service_name,project_scope,locations,audit_start,audit_end,source_reference,is_approved,updated_by,approved_by,approved_at,updated_at FROM audit_project_briefs WHERE project_id=?").get(req.auditProject.id) || null) : null;
+  const findings = canAuditReport ? db.prepare("SELECT id,control_ref,classification,department,title,evidence,evidence_source,impact,recommendation,owner,due_date,status,created_by,updated_by,created_at,updated_at FROM audit_findings WHERE project_id=? ORDER BY id DESC").all(req.auditProject.id) : [];
+  let documents;
+  if (scope === "iaclose") {
+    documents = db.prepare("SELECT id,document_type,title,content_markdown,model,review_status,created_by,reviewed_by,reviewed_at,created_at FROM audit_documents WHERE project_id=? AND model='iaclose-template' ORDER BY id DESC LIMIT 20").all(req.auditProject.id);
+  } else if (scope === "car") {
+    documents = db.prepare("SELECT id,document_type,title,content_markdown,model,review_status,created_by,reviewed_by,reviewed_at,created_at FROM audit_documents WHERE project_id=? AND document_type='car_register' ORDER BY id DESC LIMIT 20").all(req.auditProject.id);
+  } else if (scope === "audit_report") {
+    documents = db.prepare("SELECT id,document_type,title,content_markdown,model,review_status,created_by,reviewed_by,reviewed_at,created_at FROM audit_documents WHERE project_id=? AND document_type='audit_report' AND model<>'iaclose-template' ORDER BY id DESC LIMIT 20").all(req.auditProject.id);
+  } else {
+    documents = db.prepare("SELECT id,document_type,title,content_markdown,model,review_status,created_by,reviewed_by,reviewed_at,created_at FROM audit_documents WHERE project_id=? ORDER BY id DESC LIMIT 20").all(req.auditProject.id)
+      .filter(doc => isCloseMeetingAuditDoc(doc) ? canCloseMeeting : canAuditReport);
+  }
   res.setHeader("Cache-Control", "private, no-store");
   const intake = db.prepare("SELECT service_name,scope_of_work FROM projects WHERE id=?").get(req.auditProject.id);
-  res.json({ project: req.auditProject, brief, intake, findings, documents });
+  let teamProfiles;
+  if (scope === "car") {
+    const projectMembers = db.prepare("SELECT display_name,role_title FROM project_team_members WHERE project_id=? ORDER BY position,id").all(req.auditProject.id);
+    const activePeople = db.prepare("SELECT id,display_name,title,work_phone,work_email FROM people WHERE active=1 AND consent_status<>'withdrawn' ORDER BY display_name COLLATE NOCASE,id").all();
+    const byName = new Map(activePeople.map(p => [String(p.display_name || "").trim().toLowerCase(), p]));
+    const seen = new Set();
+    teamProfiles = [];
+    for (const m of projectMembers) {
+      const name = String(m.display_name || "").trim();
+      const key = name.toLowerCase();
+      if (!name || seen.has(key)) continue;
+      seen.add(key);
+      const person = byName.get(key);
+      teamProfiles.push({
+        id: person?.id || null,
+        displayName: name,
+        title: m.role_title || person?.title || "",
+        workPhone: person?.work_phone || "",
+        workEmail: person?.work_email || "",
+        inProject: true
+      });
+    }
+  }
+  res.json({ project: req.auditProject, brief, intake, findings, documents, reportJobId: scope === 'audit_report' ? activeReport(req.auditProject.id, req.user.id) : undefined, ...(teamProfiles ? { teamProfiles } : {}) });
 });
 app.put("/api/audit/projects/:projectId/brief", requireAuth, requireWorkflowPage("Audit Report"), requireAuditProject, (req, res) => {
   const values = {
@@ -877,6 +977,59 @@ app.patch("/api/audit/findings/:findingId", requireAuth, requireWorkflowPage("Au
   const updated = db.prepare("SELECT id,control_ref,classification,department,title,evidence,evidence_source,impact,recommendation,owner,due_date,status,created_by,updated_by,created_at,updated_at FROM audit_findings WHERE id=?").get(findingId);
   res.json({ finding: updated });
 });
+function loadProjectWorkflowContext(projectId, assessmentId = "") {
+  const project = db.prepare("SELECT * FROM projects WHERE id=?").get(projectId) || { id: projectId };
+  const plan = db.prepare("SELECT * FROM project_plans WHERE project_id=?").get(projectId) || {};
+  const phases = db.prepare("SELECT * FROM project_plan_phases WHERE project_id=? ORDER BY position,id").all(projectId);
+  const team = db.prepare(`SELECT m.display_name,m.role_title,p.work_phone,p.work_email
+    FROM project_team_members m
+    LEFT JOIN people p ON p.display_name=m.display_name AND p.active=1 AND p.consent_status<>'withdrawn'
+    WHERE m.project_id=? ORDER BY m.position,m.id`).all(projectId);
+  const brief = db.prepare("SELECT * FROM audit_project_briefs WHERE project_id=?").get(projectId) || {};
+  const rawDossier = getProjectDossier(db, projectId);
+  const dossier = {
+    client: {
+      registeredName: rawDossier?.client?.end_user || rawDossier?.client?.legal_name || "",
+      ...(rawDossier?.client || {})
+    },
+    engagement: {
+      serviceName: rawDossier?.engagement?.service_type || rawDossier?.engagement?.service_name || "",
+      scopeStatement: rawDossier?.engagement?.scope_statement || "",
+      siteAddresses: rawDossier?.engagement?.sites || rawDossier?.engagement?.site_addresses || "",
+      departments: rawDossier?.engagement?.departments || "",
+      standards: rawDossier?.engagement?.standards || "",
+      primaryStorage: rawDossier?.engagement?.primary_storage || "",
+      thirdParties: rawDossier?.engagement?.third_parties || "",
+      deliveryMode: rawDossier?.engagement?.delivery_mode || "",
+      ...(rawDossier?.engagement || {})
+    }
+  };
+  const resolvedAssessmentId = assessmentId || (db.prepare("SELECT assessment_id FROM project_assessments WHERE project_id=?").get(projectId)?.assessment_id || "");
+  const interviewees = resolvedAssessmentId
+    ? db.prepare("SELECT control_id AS control_ref, names AS interviewee_name FROM checklist_interviewees WHERE assessment_id=?").all(resolvedAssessmentId)
+    : [];
+  return {
+    project,
+    plan,
+    phases,
+    team,
+    brief,
+    dossier,
+    interviewees,
+    workflowContext: buildWorkflowContext({ project, plan, phases, team, brief, dossier, interviewees })
+  };
+}
+app.get("/api/audit/projects/:projectId/report-jobs/:jobId", requireAuth, requireWorkflowPage("Audit Report"), requireAuditProject, (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  const job = reportJob(req.auditProject.id, req.user.id, req.params.jobId);
+  if (!job) return res.status(404).json({error:"Report job expired. Refresh the report list before generating again."});
+  if (job.status === "running") return res.json({status:job.status});
+  if (job.status === "failed") return res.status(500).json({error:"Report generation failed. Check the backend log."});
+  const document = db.prepare("SELECT id,document_type,title,content_markdown,model,review_status,created_by,reviewed_by,reviewed_at,created_at FROM audit_documents WHERE project_id=? AND id=?").get(req.auditProject.id,job.documentId);
+  if (!document) return res.status(404).json({error:"The generated report is no longer available."});
+  res.json({status:"done",document,warning:job.warning});
+});
+
 async function generateChecklistAuditReport(req, res, isIAClose) {
   const project = req.auditProject;
   const link = db.prepare("SELECT assessment_id FROM project_assessments WHERE project_id=?").get(project.id);
@@ -904,27 +1057,129 @@ async function generateChecklistAuditReport(req, res, isIAClose) {
     const imported = db.prepare(`SELECT title, extracted_text AS text FROM project_documents
       WHERE project_id=? AND document_type=? AND origin='imported' AND TRIM(extracted_text)<>''
       ORDER BY id DESC LIMIT 1`).get(project.id, type);
+    let draft;
+    if (type === "audit_plan") {
+      const plan = db.prepare(`SELECT title,content_json,content_markdown FROM project_documents
+        WHERE project_id=? AND document_type='audit_plan' AND origin='draft'
+        ORDER BY id DESC LIMIT 1`).get(project.id);
+      if (plan) {
+        const labels = {objective:"Audit objective", scope:"Audit scope", auditDates:"Audit dates",
+          locations:"Locations", method:"Audit methods", auditTeam:"Audit team", agenda:"Audit agenda",
+          auditeeContact:"Auditee", standard:"Audit standard"};
+        let fields = {};
+        try { fields = JSON.parse(plan.content_json || "{}"); } catch {}
+        const lines = Object.entries(labels).filter(([key]) => fields?.[key])
+          .map(([key,label]) => label + " — " + String(fields[key]).replace(/\s+/g," ").trim());
+        draft = {title:plan.title, text:lines.concat(plan.content_markdown).join("\n")};
+      }
+    }
     const planning = db.prepare(`SELECT title, content_markdown AS text FROM planning_documents
-      WHERE project_id=? AND document_type=? AND review_status IN ('Reviewed','Issued')
-      ORDER BY CASE review_status WHEN 'Issued' THEN 0 ELSE 1 END, id DESC LIMIT 1`).get(project.id, type);
-    return [planning, imported].filter(Boolean).map(doc => ({ ...doc, type }));
+      WHERE project_id=? AND document_type=? AND review_status IN ('Draft','Reviewed','Issued')
+      ORDER BY CASE review_status WHEN 'Issued' THEN 0 WHEN 'Reviewed' THEN 1 ELSE 2 END, id DESC LIMIT 1`).get(project.id, type);
+    return [draft, planning, imported].filter(Boolean).map(doc => ({ ...doc, type }));
   });
+  if(!Array.isArray(runs)||!Array.isArray(assessment?.controls)||!assessment.controls.length||
+     !assessmentResult(runs,assessment)){
+    return res.status(409).json({error:"Assess the current Checklist revision before generating this document."});
+  }
+  if(hasWorkflowPage(req.user,"Manload")){
+    const data=planningProjectData(project.id,req.user);
+    const brief=hasWorkflowPage(req.user,"Audit Report")?db.prepare("SELECT * FROM audit_project_briefs WHERE project_id=? AND is_approved=1").get(project.id):null;
+    sourceDocuments.unshift({type:"timeline",text:timelineSource({...data,brief})});
+  }
   const buildReport = isIAClose ? buildIAClose : buildChecklistAuditReport;
-  const {title, content} = buildReport(project, assessment, runs, sourceDocuments);
-  const documentType = isIAClose ? "close_summary" : "audit_report";
-  const model = isIAClose ? "iaclose-template" : "checklist-template";
+  const { workflowContext } = loadProjectWorkflowContext(project.id, link.assessment_id);
+  const report = buildReport(project, assessment, runs, sourceDocuments, workflowContext);
+  const { title } = report;
+  const userId = req.user.id;
+  async function generate() {
+    const { content, warning } = isIAClose ? report :
+      await writeAuditNarrative(report);
+    const documentType = isIAClose ? "close_summary" : "audit_report";
+    const model = isIAClose ? "iaclose-template" : "checklist-template";
+    const saved = db.prepare("INSERT INTO audit_documents (project_id,document_type,title,content_markdown,model,created_by) VALUES (?,?,?,?,?,?)")
+      .run(project.id,documentType,title,content,model,userId);
+    logAction(userId,"GENERATE_AUDIT_DOCUMENT","audit_document",String(saved.lastInsertRowid));
+    const document = db.prepare("SELECT id,document_type,title,content_markdown,model,review_status,created_by,reviewed_by,reviewed_at,created_at FROM audit_documents WHERE id=?")
+      .get(saved.lastInsertRowid);
+    return {document, warning};
+  }
+  if (!isIAClose && req.body.background === true) {
+    const jobId = startReport(project.id, userId, generate);
+    return res.status(202).json({jobId});
+  }
+  const {document, warning} = await generate();
+  res.setHeader("Cache-Control","private, no-store");
+  return res.status(201).json({document,warning});
+}
+async function generateCarWorkbook(req, res) {
+  const project = req.auditProject;
+  const link = db.prepare("SELECT assessment_id FROM project_assessments WHERE project_id=?").get(project.id);
+  let assessment = null;
+  let runs = [];
+  if (link) {
+    const base = (process.env.COMPLIANCE_API_URL || "http://127.0.0.1:8001").replace(/\/+$/, "");
+    const headers = process.env.COMPLIANCE_API_KEY ? { Authorization: `Bearer ${process.env.COMPLIANCE_API_KEY}` } : {};
+    const resource = `${base}/api/assessments/${encodeURIComponent(link.assessment_id)}`;
+    const signal = AbortSignal.timeout(30000);
+    try {
+      const responses = await Promise.all([fetch(resource, { headers, signal }), fetch(`${resource}/runs`, { headers, signal })]);
+      if (responses.every(response => response.ok)) {
+        [assessment, runs] = await Promise.all(responses.map(response => response.json()));
+      }
+    } catch {}
+  }
+  const confirmedFindings = db.prepare("SELECT id,control_ref,classification,department,title,evidence,evidence_source,impact,recommendation,owner,due_date FROM audit_findings WHERE project_id=? AND status='Confirmed' ORDER BY id").all(project.id);
+  const plan = db.prepare("SELECT in_scope_departments FROM project_plans WHERE project_id=?").get(project.id);
+  const team = db.prepare(`SELECT m.display_name,m.role_title,p.work_phone,p.work_email
+    FROM project_team_members m
+    LEFT JOIN people p ON p.display_name=m.display_name AND p.active=1 AND p.consent_status<>'withdrawn'
+    WHERE m.project_id=? ORDER BY m.position,m.id`).all(project.id);
+  const userWithProfile = withReportProfile(req.user);
+  const userProfile = {
+    username: userWithProfile.username,
+    full_name: userWithProfile.reportProfile?.fullName || userWithProfile.reportProfile?.name || "",
+    email: userWithProfile.reportProfile?.email || ""
+  };
+  const { plan: workflowPlan, team: workflowTeam, dossier, interviewees, workflowContext } = loadProjectWorkflowContext(project.id, link?.assessment_id || "");
+  const carData = buildCarWorkbookData(project, assessment, runs, { findings: confirmedFindings, plan: workflowPlan, team: workflowTeam, user: userProfile, dossier, timeline: workflowContext.timeline, interviewees });
+  if (!carData.items.length) {
+    return res.status(409).json({ error: "No NC or OFI findings were found for this project. Run Assess notes on the Audit Checklist first." });
+  }
+  const aiResult = req.body.useAi === false
+    ? { items: carData.items, aiUsed: false, aiModel: null, aiWarning: "" }
+    : await summarizeCarFindingsWithAI(carData.items, { chatFn: localAIChat });
+  const contentJson = JSON.stringify({
+    version: 1,
+    meta: {
+      ...carData.meta,
+      aiSummarized: aiResult.aiUsed,
+      aiModel: aiResult.aiModel || "",
+      aiWarning: aiResult.aiWarning || ""
+    },
+    items: aiResult.items
+  });
+  const title = `CAR — ${project.name}`;
   const saved = db.prepare("INSERT INTO audit_documents (project_id,document_type,title,content_markdown,model,created_by) VALUES (?,?,?,?,?,?)")
-    .run(project.id,documentType,title,content,model,req.user.id);
-  logAction(req.user.id,"GENERATE_AUDIT_DOCUMENT","audit_document",String(saved.lastInsertRowid));
+    .run(project.id, "car_register", title, contentJson, "car-template", req.user.id);
+  logAction(req.user.id, "GENERATE_AUDIT_DOCUMENT", "audit_document", String(saved.lastInsertRowid));
   const document = db.prepare("SELECT id,document_type,title,content_markdown,model,review_status,created_by,reviewed_by,reviewed_at,created_at FROM audit_documents WHERE id=?")
     .get(saved.lastInsertRowid);
-  res.setHeader("Cache-Control","private, no-store");
-  return res.status(201).json({document});
+  res.setHeader("Cache-Control", "private, no-store");
+  return res.status(201).json({ document, aiUsed: aiResult.aiUsed, aiModel: aiResult.aiModel, aiWarning: aiResult.aiWarning });
 }
-app.post("/api/audit/projects/:projectId/documents", requireAuth, requireWorkflowPage("Audit Report"), requireAuditProject, auditDraftLimiter, async (req, res) => {
+app.post("/api/audit/projects/:projectId/documents", requireAuth, requireAnyWorkflowPage(["Audit Report", "Close Meeting"]), requireAuditProject, auditDraftLimiter, async (req, res) => {
   const documentType = cleanAuditField(req.body.documentType, 40);
   if (!new Set(["audit_report", "iaclose", "close_summary", "car_register"]).has(documentType)) return res.status(400).json({ error: "Choose an available audit document type." });
+  if (documentType === "iaclose") {
+    if (!hasWorkflowPage(req.user, "Close Meeting")) return res.status(403).json({ error: "You do not have permission to access the Close Meeting page." });
+  } else if (documentType === "close_summary") {
+    if (!hasWorkflowPage(req.user, "Close Meeting") && !hasWorkflowPage(req.user, "Audit Report")) return res.status(403).json({ error: "You do not have permission to access the Close Meeting page." });
+  } else if (!hasWorkflowPage(req.user, "Audit Report")) {
+    return res.status(403).json({ error: "You do not have permission to access the Audit Report page." });
+  }
   if (documentType === "audit_report" || documentType === "iaclose") return generateChecklistAuditReport(req, res, documentType === "iaclose");
+  if (documentType === "car_register" && req.body.confirmAiProcessing === undefined) return generateCarWorkbook(req, res);
   if (req.body.confirmAiProcessing !== true) return res.status(400).json({ error: "Confirm that this project data is approved for processing by the configured AI model." });
   const brief = db.prepare("SELECT standard,service_name,project_scope,locations,audit_start,audit_end,source_reference,is_approved FROM audit_project_briefs WHERE project_id=?").get(req.auditProject.id);
   if (!brief || brief.is_approved !== 1) return res.status(409).json({ error: "Confirm the project brief before generating an AI document." });
@@ -965,14 +1220,86 @@ app.post("/api/audit/projects/:projectId/documents", requireAuth, requireWorkflo
     res.setHeader("Cache-Control","private, no-store");
     res.status(201).json({document});
   } catch (error) {
-    res.status(503).json({error: error.message || "Could not reach the local AI model server. Check LM Studio and model availability."});
+    res.status(503).json({error: error.message || "Check the configured AI provider connection and model availability."});
   }
 });
-app.patch("/api/audit/documents/:documentId", requireAuth, requireWorkflowPage("Audit Report"), requireAuditReviewer, (req, res) => {
+app.post("/api/audit/projects/:projectId/documents/import", requireAuth, requireWorkflowPage("Audit Report"), requireAuditProject, async (req, res) => {
+  const filename = cleanAuditField(req.body.filename, 200);
+  const ext = path.extname(filename).toLowerCase();
+  if (![".docx", ".md", ".txt"].includes(ext)) {
+    return res.status(400).json({ error: "Upload a .docx, .md, or .txt Audit Report file." });
+  }
+  const baseName = filename.replace(/\.[^.]+$/, "").trim();
+  const defaultTitle = cleanAuditField(req.body.title, 180) || (baseName ? `Audit Report — ${baseName}` : `Audit Report — ${req.auditProject.name}`);
+  let title = defaultTitle;
+  let contentMarkdown = "";
+  let model = "imported-markdown";
+  const documentXml = typeof req.body.documentXml === "string" ? req.body.documentXml : "";
+  if (ext === ".docx" && documentXml.trim()) {
+    if (documentXml.length > 10 * 1024 * 1024) {
+      return res.status(413).json({ error: "The extracted Audit Report XML is larger than 10 MB." });
+    }
+    try {
+      const parsed = parseAuditReportDocumentXml(documentXml, defaultTitle);
+      title = cleanAuditField(parsed.title, 180) || defaultTitle;
+      contentMarkdown = parsed.contentMarkdown;
+      model = "imported-docx";
+    } catch (error) {
+      return res.status(400).json({ error: error.message || "Could not read the uploaded Audit Report file." });
+    }
+  } else {
+    const encoded = String(req.body.fileBase64 || "").replace(/^data:.*?;base64,/, "").trim();
+    const buffer = Buffer.from(encoded, "base64");
+    if (!buffer.length || buffer.length > 25 * 1024 * 1024) {
+      return res.status(413).json({ error: "The uploaded Audit Report file is empty or larger than 25 MB." });
+    }
+    try {
+      if (ext === ".docx") {
+        const parsed = await parseAuditReportDocx(buffer, defaultTitle);
+        title = cleanAuditField(parsed.title, 180) || defaultTitle;
+        contentMarkdown = parsed.contentMarkdown;
+        model = "imported-docx";
+      } else {
+        contentMarkdown = buffer.toString("utf8").replace(/^\uFEFF/, "").trim();
+      }
+    } catch (error) {
+      return res.status(400).json({ error: error.message || "Could not read the uploaded Audit Report file." });
+    }
+  }
+  if (!contentMarkdown) {
+    return res.status(400).json({ error: "The uploaded Audit Report file contains no readable content." });
+  }
+  const latestExisting = db.prepare("SELECT id,title,content_markdown FROM audit_documents WHERE project_id=? AND document_type='audit_report' AND model<>'iaclose-template' ORDER BY id DESC LIMIT 1").get(req.auditProject.id);
+  if (latestExisting?.content_markdown) {
+    contentMarkdown = mergeAuditReportMarkdown(contentMarkdown, latestExisting.content_markdown);
+  }
+  const result = db.prepare("INSERT INTO audit_documents (project_id,document_type,title,content_markdown,model,created_by) VALUES (?,?,?,?,?,?)")
+    .run(req.auditProject.id, "audit_report", title, contentMarkdown, model, req.user.id);
+  const scopeMatch = contentMarkdown.match(/^Assessment scope\s*[—:]\s*(.+)$/im);
+  const locMatch = contentMarkdown.match(/^Locations\s*[—:]\s*(.+)$/im);
+  const nextScope = scopeMatch?.[1]?.trim();
+  const nextLoc = locMatch?.[1]?.trim();
+  if ((nextScope && nextScope !== "[TO BE CONFIRMED]") || (nextLoc && nextLoc !== "[TO BE CONFIRMED]")) {
+    db.prepare("UPDATE audit_project_briefs SET project_scope=COALESCE(NULLIF(?,''),project_scope),locations=COALESCE(NULLIF(?,''),locations),updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE project_id=?")
+      .run(
+        nextScope && nextScope !== "[TO BE CONFIRMED]" ? nextScope : "",
+        nextLoc && nextLoc !== "[TO BE CONFIRMED]" ? nextLoc : "",
+        req.user.id,
+        req.auditProject.id
+      );
+  }
+  logAction(req.user.id, "IMPORT_AUDIT_REPORT", "audit_document", String(result.lastInsertRowid));
+  const document = db.prepare("SELECT id,document_type,title,content_markdown,model,review_status,created_by,reviewed_by,reviewed_at,created_at FROM audit_documents WHERE id=?").get(result.lastInsertRowid);
+  res.setHeader("Cache-Control", "private, no-store");
+  res.status(201).json({ document });
+});
+app.patch("/api/audit/documents/:documentId", requireAuth, requireAnyWorkflowPage(["Audit Report", "Close Meeting"]), requireAuditReviewer, (req, res) => {
   const documentId = Number(req.params.documentId);
   if (!Number.isSafeInteger(documentId) || documentId < 1) return res.status(400).json({error:"Invalid document ID."});
-  const document = db.prepare("SELECT id,project_id,review_status FROM audit_documents WHERE id=?").get(documentId);
+  const document = db.prepare("SELECT id,project_id,document_type,model,review_status FROM audit_documents WHERE id=?").get(documentId);
   if (!document) return res.status(404).json({error:"Generated document not found."});
+  const requiredPage = auditDocumentRequiredPage(document);
+  if (!hasWorkflowPage(req.user, requiredPage)) return res.status(403).json({error:`You do not have permission to access the ${requiredPage} page.`});
   if (!canAccessProject(req.user,document.project_id)) return res.status(403).json({error:"You do not have access to this project."});
   const status = cleanAuditField(req.body.reviewStatus,20);
   if (!new Set(["Draft","Reviewed","Issued"]).has(status)) return res.status(400).json({error:"Invalid document review status."});
@@ -982,11 +1309,13 @@ app.patch("/api/audit/documents/:documentId", requireAuth, requireWorkflowPage("
   const updated = db.prepare("SELECT id,document_type,title,content_markdown,model,review_status,created_by,reviewed_by,reviewed_at,created_at FROM audit_documents WHERE id=?").get(documentId);
   res.json({document:updated});
 });
-app.put("/api/audit/documents/:documentId", requireAuth, requireWorkflowPage("Audit Report"), (req, res) => {
+app.put("/api/audit/documents/:documentId", requireAuth, requireAnyWorkflowPage(["Audit Report", "Close Meeting"]), (req, res) => {
   const documentId = Number(req.params.documentId);
   if (!Number.isSafeInteger(documentId) || documentId < 1) return res.status(400).json({error:"Invalid document ID."});
-  const document = db.prepare("SELECT id,project_id,title,review_status FROM audit_documents WHERE id=?").get(documentId);
+  const document = db.prepare("SELECT id,project_id,document_type,model,title,review_status FROM audit_documents WHERE id=?").get(documentId);
   if (!document) return res.status(404).json({error:"Generated document not found."});
+  const requiredPage = auditDocumentRequiredPage(document);
+  if (!hasWorkflowPage(req.user, requiredPage)) return res.status(403).json({error:`You do not have permission to access the ${requiredPage} page.`});
   if (!canAccessProject(req.user,document.project_id)) return res.status(403).json({error:"You do not have access to this project."});
   if (document.review_status === "Issued") return res.status(409).json({error:"Issued documents cannot be edited."});
   const contentMarkdown = typeof req.body?.contentMarkdown === "string" ? req.body.contentMarkdown.trim() : "";
@@ -998,21 +1327,88 @@ app.put("/api/audit/documents/:documentId", requireAuth, requireWorkflowPage("Au
   const updated = db.prepare("SELECT id,document_type,title,content_markdown,model,review_status,created_by,reviewed_by,reviewed_at,created_at FROM audit_documents WHERE id=?").get(documentId);
   res.json({document:updated});
 });
+app.post("/api/audit/documents/:documentId/summarize-car", requireAuth, requireWorkflowPage("Audit Report"), async (req, res) => {
+  const documentId = Number(req.params.documentId);
+  if (!Number.isSafeInteger(documentId) || documentId < 1) return res.status(400).json({ error: "Invalid document ID." });
+  const document = db.prepare("SELECT id,project_id,document_type,model,content_markdown,review_status FROM audit_documents WHERE id=?").get(documentId);
+  if (!document || document.model !== "car-template") return res.status(404).json({ error: "CAR workbook not found." });
+  if (!canAccessProject(req.user, document.project_id)) return res.status(403).json({ error: "You do not have access to this project." });
+  if (document.review_status === "Issued") return res.status(409).json({ error: "Issued documents cannot be edited." });
+  let payload;
+  try { payload = JSON.parse(document.content_markdown); } catch { payload = null; }
+  if (!payload || !Array.isArray(payload.items)) return res.status(400).json({ error: "CAR workbook data is malformed." });
+  const itemIndex = Number.isInteger(req.body?.itemIndex) ? req.body.itemIndex : null;
+  const aiResult = await summarizeCarFindingsWithAI(payload.items, {
+    chatFn: localAIChat,
+    targetIndices: itemIndex !== null ? [itemIndex] : null
+  });
+  const nextJson = JSON.stringify({
+    version: 1,
+    meta: {
+      ...(payload.meta || {}),
+      aiSummarized: aiResult.aiUsed || Boolean(payload.meta?.aiSummarized),
+      aiModel: aiResult.aiModel || payload.meta?.aiModel || "",
+      aiWarning: aiResult.aiWarning || ""
+    },
+    items: aiResult.items
+  });
+  db.prepare("UPDATE audit_documents SET content_markdown=?,review_status='Draft',reviewed_by=NULL,reviewed_at=NULL WHERE id=?").run(nextJson, documentId);
+  logAction(req.user.id, "SUMMARIZE_CAR_DOCUMENT", "audit_document", String(documentId));
+  const updated = db.prepare("SELECT id,document_type,title,content_markdown,model,review_status,created_by,reviewed_by,reviewed_at,created_at FROM audit_documents WHERE id=?").get(documentId);
+  res.json({ document: updated, aiUsed: aiResult.aiUsed, aiModel: aiResult.aiModel, aiWarning: aiResult.aiWarning });
+});
+async function withArchivedChartData(projectId,markdown) {
+  if (markdown.match(/^[- ]*Section (?:A)?\d+ — /m)) return markdown;
+  const runId = markdown.match(/^Assessment run — ([a-f0-9-]{36})\s*$/im)?.[1];
+  if (!runId) return markdown;
+  const link = db.prepare("SELECT assessment_id FROM project_assessments WHERE project_id=?").get(projectId);
+  if (!link) return markdown;
+  const base = (process.env.COMPLIANCE_API_URL || "http://127.0.0.1:8001").replace(/\/+$/, "");
+  const headers = process.env.COMPLIANCE_API_KEY ? {Authorization:"Bearer "+process.env.COMPLIANCE_API_KEY} : {};
+  try {
+    const response = await fetch(base+"/api/assessments/"+encodeURIComponent(link.assessment_id)+"/runs",
+      {headers,signal:AbortSignal.timeout(10000)});
+    if (!response.ok) return markdown;
+    const run = (await response.json()).find(item=>item.id===runId);
+    if (!run?.results?.length) return markdown;
+    return markdown.replace("## 5 Summary",["## 5 Summary",...savedRunChartSummary(run).filter(line=>!markdown.includes(line))].join("\n\n"));
+  } catch {
+    return markdown;
+  }
+}
+
 const auditExportFormats = {audit_report:"docx",close_summary:"pptx",car_register:"xlsx"};
-app.get("/api/audit/documents/:documentId/export/:format", requireAuth, requireWorkflowPage("Audit Report"), async (req,res) => {
+app.get("/api/audit/documents/:documentId/export/:format", requireAuth, requireAnyWorkflowPage(["Audit Report", "Close Meeting"]), async (req,res) => {
   const id=Number(req.params.documentId);if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:"Invalid document ID."});
   const document=db.prepare("SELECT id,project_id,document_type,title,content_markdown,model FROM audit_documents WHERE id=?").get(id);if(!document)return res.status(404).json({error:"Generated document not found."});
+  const requiredPage = auditDocumentRequiredPage(document);
+  if (!hasWorkflowPage(req.user, requiredPage)) return res.status(403).json({error:`You do not have permission to access the ${requiredPage} page.`});
   const project=db.prepare("SELECT id,name,client,stage,status,progress,project_code FROM projects WHERE id=?").get(document.project_id);if(!project)return res.status(404).json({error:"Project not found."});
   if(!canAccessProject(req.user,project.id))return res.status(403).json({error:"You do not have access to this project."});
   const format=cleanAuditField(req.params.format,10).toLowerCase();if(auditExportFormats[document.document_type]!==format)return res.status(400).json({error:`Export this draft as ${(auditExportFormats[document.document_type]||"").toUpperCase()}.`});
   try{
-    const exportProject = document.model === "checklist-template" ? {id:project.id,name:project.name} : project;
-    const isIAClose = document.model === "iaclose-template";
-    const output=await exportMarkdownProjectDocument(document.content_markdown,document.title,exportProject,format,{ fullPresentation: isIAClose });
-    logAction(req.user.id,"EXPORT_AUDIT_DOCUMENT","audit_document",String(id));
     const projectPlan=db.prepare("SELECT manload_project_code,manload_customer_name FROM project_plans WHERE project_id=?").get(project.id);
+    if (document.document_type === "car_register" && document.model === "car-template" && format === "xlsx") {
+      const payload = JSON.parse(document.content_markdown);
+      const buffer = await exportCarWorkbookTemplate(payload, project);
+      logAction(req.user.id, "EXPORT_AUDIT_DOCUMENT", "audit_document", String(id));
+      res.setHeader("Cache-Control", "private, no-store");
+      res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Content-Disposition", downloadDisposition(projectDownloadFilename({...project, audit_start:db.prepare("SELECT audit_start FROM audit_project_briefs WHERE project_id=?").get(project.id)?.audit_start}, "car_form", "xlsx", projectPlan)));
+      return res.end(buffer);
+    }
+    const exportProject = document.model === "checklist-template" ? reportProject(project,projectPlan) : project;
+    const isIAClose = document.model === "iaclose-template";
+    if (isIAClose) exportProject.clientLogo = clientLogo(project.id);
+    const markdown = exportProject.auditReportTemplate
+      ? await withArchivedChartData(project.id,document.content_markdown)
+      : document.content_markdown;
+    const output=await exportMarkdownProjectDocument(markdown,document.title,exportProject,format,{ fullPresentation: isIAClose });
+    logAction(req.user.id,"EXPORT_AUDIT_DOCUMENT","audit_document",String(id));
+
     const exportType = isIAClose ? "IACLOSE" : document.document_type;
-    res.setHeader("Cache-Control","private, no-store");res.setHeader("Content-Type",output.mimeType);res.setHeader("X-Content-Type-Options","nosniff");res.setHeader("Content-Disposition",`attachment; filename="${projectDownloadFilename(project,exportType,output.extension,projectPlan)}"`);res.end(output.buffer);
+    res.setHeader("Cache-Control","private, no-store");res.setHeader("Content-Type",output.mimeType);res.setHeader("X-Content-Type-Options","nosniff");res.setHeader("Content-Disposition",downloadDisposition(projectDownloadFilename(project,exportType,output.extension,projectPlan)));res.end(output.buffer);
   }catch{return res.status(500).json({error:"Could not create the requested Office document."});}
 });
 
@@ -1091,7 +1487,7 @@ function getPlanningTeam(projectId) {
   return db.prepare("SELECT id,display_name,role_title,biography,education,qualifications,experience,position,created_at,updated_at FROM project_team_members WHERE project_id=? ORDER BY position,id").all(projectId);
 }
 function getPlanningProfiles(projectId,includeCertificates=false) {
-  const lookup=db.prepare("SELECT id,title,level,biography,education,experience,skills_json,certifications_json,work_phone,work_email FROM people WHERE active=1 AND consent_status<>'withdrawn' AND display_name=?");
+  const lookup=db.prepare("SELECT id,title,level,responsibilities,biography,education,experience,skills_json,certifications_json,work_phone,work_email FROM people WHERE active=1 AND consent_status<>'withdrawn' AND display_name=?");
   const parseList=value=>{try{const v=JSON.parse(value);return Array.isArray(v)?v:[];}catch{return [];}};
   return getPlanningTeam(projectId).filter(member=>member.display_name.trim()).map(member=>{
     const candidates=lookup.all(member.display_name);
@@ -1099,8 +1495,17 @@ function getPlanningProfiles(projectId,includeCertificates=false) {
     const matches=formatted.length?formatted:candidates.filter(person=>person.title===member.role_title);
     if(matches.length!==1)return {...member,biography:"",education:"",experience:"",qualifications:"",skills:[],certificates:[],profileUnavailable:true};
     const p=matches[0];
-    const certificates=includeCertificates?db.prepare("SELECT title,original_name,filename FROM team_profile_certificates WHERE person_id=? ORDER BY id").all(p.id).map(c=>({title:c.title,original_name:c.original_name,bytes:fs.readFileSync(path.join(teamCertificatesDir,path.basename(c.filename)))})):[];
-    return {...member,profileId:p.id,biography:p.biography,education:p.education,experience:p.experience,skills:parseList(p.skills_json),qualifications:parseList(p.certifications_json).join("\n"),certificates,work_phone:p.work_phone,work_email:p.work_email};
+    const certificates=includeCertificates?db.prepare("SELECT title,original_name,filename FROM team_profile_certificates WHERE person_id=? ORDER BY id").all(p.id).flatMap(c => {
+      try {
+        const bytes = fs.readFileSync(path.join(teamCertificatesDir, path.basename(c.filename)));
+        return [{title:c.title, original_name:c.original_name, bytes}];
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+        console.warn("Missing certificate file", path.basename(c.filename));
+        return [];
+      }
+    }):[];
+    return {...member,profileId:p.id,responsibilities:p.responsibilities,biography:p.biography,education:p.education,experience:p.experience,skills:parseList(p.skills_json),qualifications:parseList(p.certifications_json).join("\n"),certificates,work_phone:p.work_phone,work_email:p.work_email};
   });
 }
 function teamProfileSourceSignature(projectId) {
@@ -1122,12 +1527,15 @@ function planningProjectData(projectId,user) {
   const allSections=db.prepare("SELECT id,section_name,duration_days,position,created_at,updated_at FROM project_plan_sections WHERE project_id=? ORDER BY position,id").all(projectId);
   const sections=canViewPlanningDetails?allSections.map(section=>({...section,phases:allPhases.filter(phase=>phase.section_id===section.id)})):allSections.map(({id})=>({id}));
   const allTeam = getPlanningTeam(projectId);
-  const team = canViewPlanningDetails ? allTeam : allTeam.map(({id})=>({id}));
+  const team = canViewPlanningDetails || hasWorkflowPage(user,"Team Profile") ? allTeam : allTeam.map(({id})=>({id}));
   const documents = db.prepare("SELECT id,document_type,title,content_markdown,model,review_status,created_by,reviewed_by,reviewed_at,created_at FROM planning_documents WHERE project_id=? ORDER BY id DESC LIMIT 30").all(projectId)
     .filter(document=>hasWorkflowPage(user,planningDocumentPages[document.document_type]));
-  const profileExport=canViewPlanningDetails&&hasWorkflowPage(user,"Team Profile")?db.prepare("SELECT source_signature,generated_at FROM project_team_profile_exports WHERE project_id=?").get(projectId)||null:null;
+  const profileExport=(hasWorkflowPage(user,"Team Profile")||hasWorkflowPage(user,"Kick-off"))?db.prepare("SELECT source_signature,generated_at FROM project_team_profile_exports WHERE project_id=?").get(projectId)||null:null;
   const currentTeamProfile=Boolean(profileExport&&profileExport.source_signature===teamProfileSourceSignature(projectId));
-  return {plan,sections,phases,team,documents,teamProfileStatus:{generated:Boolean(profileExport),current:currentTeamProfile,generatedAt:profileExport?.generated_at||null}};
+  const kickoffProposal = hasWorkflowPage(user,"Kick-off") ? db.prepare(
+    "SELECT review_status FROM planning_documents WHERE project_id=? AND document_type='proposal' ORDER BY id DESC LIMIT 1"
+  ).get(projectId) : null;
+  return {plan,sections,phases,team,documents,kickoffProposal,teamProfileStatus:{generated:Boolean(profileExport),current:currentTeamProfile,generatedAt:profileExport?.generated_at||null}};
 }
 let manloadTemplateDataPromise;
 function getManloadTemplateData(){
@@ -1140,8 +1548,18 @@ function getManloadTemplateData(){
   }
   return manloadTemplateDataPromise;
 }
-async function ensureManloadTemplateRows(projectId,userId){
-  const template=await getManloadTemplateData();
+async function referenceForProject(project){
+  const type=engagementType(project.service_name,project.scope_of_work);
+  if(type==="implementation")return getManloadTemplateData();
+  const file=process.env["SC_"+type.toUpperCase()+"_MANLOAD_TEMPLATE_PATH"];
+  if(!file)return null;
+  const parsed=await parseManloadWorkbook(await fs.promises.readFile(file,"base64"));
+  if(engagementType(parsed.header.serviceName,parsed.header.serviceName)!==type)throw Error("Reference workbook service does not match the project.");
+  return parsed;
+}
+async function ensureManloadTemplateRows(projectId,userId,template){
+  if(!template)template=await referenceForProject(db.prepare("SELECT service_name,scope_of_work FROM projects WHERE id=?").get(projectId));
+  if(!template)return;
   db.exec("BEGIN IMMEDIATE");
   try{
     const sectionCount=db.prepare("SELECT COUNT(*) AS count FROM project_plan_sections WHERE project_id=?").get(projectId).count;
@@ -1188,12 +1606,6 @@ function requireEditableManload(req,res,next) {
   if (Number(project.manload_locked)===1) return res.status(409).json({error:"Manload is read-only. Choose Edit Manload before making changes."});
   next();
 }
-function requireEditableManloadTeam(req,res,next) {
-  const project=req.planningProject;
-  if (!project) return res.status(404).json({error:"Project not found."});
-  if (Number(project.manload_locked)===1 && !hasWorkflowPage(req.user,"Team Profile")) return res.status(409).json({error:"Manload is read-only. Choose Edit Manload before making changes."});
-  next();
-}
 function requirePlanMutationProject(req,res,next) {
   const recordType = req.params.phaseId !== undefined ? "phase" : req.params.memberId !== undefined ? "team" : "section";
   const recordId = Number(recordType==="phase" ? req.params.phaseId : recordType==="team" ? req.params.memberId : req.params.sectionId);
@@ -1225,43 +1637,49 @@ app.get("/api/planning/projects/:projectId/audit-plan-inputs", requireAuth, requ
   const project=req.planningProject;
   const brief=db.prepare("SELECT project_scope,audit_start,audit_end,is_approved FROM audit_project_briefs WHERE project_id=?").get(project.id);
   const {plan,phases,team}=planningProjectData(project.id,req.user);
-  const {dates,mode,assigned,explicit,conflict}=auditPlanInputs({plan,brief,phases,team});
+  let inputs;
+  try { inputs = auditPlanInputs({plan,brief,phases,team}); }
+  catch (error) {
+    if (error.message.includes("60 working days")) return res.status(422).json({error:error.message});
+    throw error;
+  }
+  const {dates,mode,assigned,explicit,conflict}=inputs;
   const dossier=getProjectDossier(db,project.id);
   const details=auditPlanDetails({project,plan,brief,client:dossier?.client,engagement:dossier?.engagement});
   res.setHeader("Cache-Control","private, no-store");
   res.json({hasPlan:Boolean(plan),dates,mode,assigned,explicit,conflict,hasScope:Boolean(details.scope),address:details.address,departments:details.departments,departmentCount:details.count,service:details.service});
 });
 app.post("/api/planning/projects/:projectId/sow/extract", requireAuth, requireWorkflowPage("Manload"), requirePlanningProject, aiLimiter, async (req, res) => {
-  if (req.body?.confirmLocalAIProcessing !== true) return res.status(400).json({ error: "Confirm that this SOW may be processed by the local AI model on this device." });
+  if (req.body?.confirmLocalAIProcessing !== true) return res.status(400).json({ error: "Confirm that this SOW may be processed by the Colab AI model." });
   const sowText = String(req.body?.sowText || "").trim();
   if (!sowText) return res.status(400).json({ error: "Paste the SOW text to extract." });
   if (sowText.length > 20_000) return res.status(413).json({ error: "SOW text must not exceed 20,000 characters for the initial 8K-context model profile." });
   try {
-    const result = await extractSowFacts(sowText);
+    const result = await extractSowFacts(sowText,{chatImpl:planningChat});
     logAction(req.user.id, "EXTRACT_SOW_FACTS", "project", req.planningProject.id);
     res.setHeader("Cache-Control", "private, no-store");
     res.json({ projectId: req.planningProject.id, ...result });
   } catch (error) {
-    res.status(503).json({ error: error.message || "Local SOW extraction failed. Check LM Studio and the loaded Qwen model." });
+    res.status(503).json({ error: error.message || "Scope extraction failed. Check the configured AI provider and model." });
   }
 });
 
 app.post("/api/planning/projects/:projectId/manload/generate", requireAuth, requireWorkflowPage("Manload"), requirePlanningProject, requireEditableManload, aiLimiter, async (req,res) => {
-  if(req.body?.confirmLocalAIProcessing!==true)return res.status(400).json({error:"Confirm that this SOW may be processed by the local AI model on this device."});
+  if(req.body?.confirmLocalAIProcessing!==true)return res.status(400).json({error:"Confirm that this SOW may be processed by the Colab AI model."});
   const projectScope=String(req.planningProject.scope_of_work||"").trim();
   const torText=String(req.planningProject.tor_extracted_text||"").trim();
   const submittedSow=String(req.body?.sowText||"").trim();
-  const manualScope=String(req.body?.scopeOfWork||"").trim();
-  if(!projectScope&&manualScope){
-    db.prepare("UPDATE projects SET scope_of_work=? WHERE id=?").run(manualScope.slice(0,20000),req.planningProject.id);
-    req.planningProject.scope_of_work=manualScope.slice(0,20000);
-  }
-  const sowText=(submittedSow||[projectScope||manualScope,torText?"Extracted TOR content:\n"+torText:""].filter(Boolean).join("\n\n")).trim();
+  const manualScope=typeof req.body?.scopeOfWork==="string" ? req.body.scopeOfWork.trim() : projectScope;
+  const sowText=(submittedSow||[manualScope,torText?"Extracted TOR content:\n"+torText:""].filter(Boolean).join("\n\n")).trim();
   if(!sowText)return res.status(400).json({error:"Add the Scope of Work in New Project or paste the SOW before generating Manload."});
-  if(sowText.length>20000)return res.status(413).json({error:"Combined Scope of Work and TOR text must not exceed 20,000 characters."});
+  if(manualScope.length>20000||sowText.length>20000)return res.status(413).json({error:"Combined Scope of Work and TOR text must not exceed 20,000 characters."});
+  if(manualScope !== projectScope && (manualScope || torText)){
+    db.prepare("UPDATE projects SET scope_of_work=? WHERE id=?").run(manualScope,req.planningProject.id);
+    req.planningProject.scope_of_work=manualScope;
+  }
   req.setTimeout(0);
   res.setTimeout(0);
-  const aiUsage=trackLocalAIUsage(localAIChat);
+  const aiUsage=trackLocalAIUsage(planningChat);
   const stream=req.get("Accept")==="application/x-ndjson";
   res.setHeader("Cache-Control","private, no-store, no-transform");
   if(stream){
@@ -1283,18 +1701,19 @@ app.post("/api/planning/projects/:projectId/manload/generate", requireAuth, requ
   };
   try{
     stage("prepare");
-    await ensureManloadTemplateRows(req.planningProject.id,req.user.id);
+    const type=engagementType(req.planningProject.service_name,sowText);
+    const template=await referenceForProject({...req.planningProject,service_name:services[type]});
+    if(!template)return reply(409,{error:"No approved "+type+" reference is configured. Open Manload and import a matching workbook. No implementation estimate was saved."});
+    await ensureManloadTemplateRows(req.planningProject.id,req.user.id,template);
     stage("scope");
     const extracted=await extractSowFacts(sowText,{chatImpl:aiUsage.chat});
     const facts=extracted.facts||{};
-    const template=await getManloadTemplateData();
     const existingPlan=db.prepare("SELECT * FROM project_plans WHERE project_id=?").get(req.planningProject.id)||{};
     const customer=String(req.body.customerName||existingPlan.manload_customer_name||req.planningProject.client||"").trim();
     const projectCode=String(req.body.projectCode||existingPlan.manload_project_code||req.planningProject.id).trim();
     if(!customer)return reply(400,{error:"Enter the Customer Name before generating Manload."});
     const standard="ISO/IEC 27001:2022";
-    const serviceName=String(req.body.serviceName||req.planningProject.service_name||standard+" Implement and Certification").trim();
-    if(serviceName!==standard+" Implement and Certification")throw new Error("The selected Service Name is not supported yet.");
+    const serviceName=services[type];
     const scopeWarnings=detectScopeWarnings(sowText);
     const suppliedScope=String(req.body.scopeOfWork||req.planningProject.scope_of_work||sowText)
       .trim()
@@ -1303,7 +1722,7 @@ app.post("/api/planning/projects/:projectId/manload/generate", requireAuth, requ
       .replace(/^['"]+|['"]+$/g,"")
       .trim();
     const projectName=serviceName;
-    const departments=facts.scope?.departments||[];
+    const departments=facts.scope?.departments?.length?facts.scope.departments:scopeDepartments("",req.body.scopeOfWork,sowText);
     const departmentCount=facts.scope?.department_count??null;
     const headcount=facts.scope?.headcount_in_scope??null;
     const thirdParties=facts.scope?.third_parties||[];
@@ -1322,7 +1741,7 @@ app.post("/api/planning/projects/:projectId/manload/generate", requireAuth, requ
     const profilePayload=availableTeamProfiles.map(({id,display_name,title,level,biography,education,experience,skills_json,certifications_json})=>({id,display_name,title,level,biography,education,experience,skills:skills_json,certifications:certifications_json}));
     let aiRationale="Activity review was unavailable. A provisional estimate uses the reference plan and the documented sizing inputs.";
     let scopeAnalysisModel=null,teamMatchingModel=null;
-    const parseLocalJson=(value)=>{const raw=String(value||"").trim().replace(/^\x60{3}(?:json)?/i,"").replace(/\x60{3}$/,"").trim();const start=raw.indexOf("{"),end=raw.lastIndexOf("}");if(start<0||end<=start)throw new Error("Local AI did not return a JSON object.");return JSON.parse(raw.slice(start,end+1));};
+    const parseLocalJson=(value)=>{const raw=String(value||"").trim().replace(/^\x60{3}(?:json)?/i,"").replace(/\x60{3}$/,"").trim();const start=raw.indexOf("{"),end=raw.lastIndexOf("}");if(start<0||end<=start)throw new Error("Colab AI did not return a JSON object.");return JSON.parse(raw.slice(start,end+1));};
     stage("estimate");
     try{
       // Stage 1: analyze the complete SOW/TOR against the historical Manload activities.
@@ -1342,7 +1761,7 @@ app.post("/api/planning/projects/:projectId/manload/generate", requireAuth, requ
       aiRationale=count
         ? count+" activity adjustments passed the evidence checks. Review quoted scope differences and unestimated work."
         : "No activity adjustment passed the evidence checks. Reference effort remains provisional until the scope is reviewed.";
-    }catch(error){console.warn("Local AI SOW analysis fallback:",error.message);}
+    }catch(error){console.warn("Colab AI SOW analysis fallback:",error.message);}
     stage("team");
     // Stage 2: match the SOW-required roles to real active Team Profiles.
     if(requiredRoles.length&&profilePayload.length){
@@ -1352,7 +1771,7 @@ app.post("/api/planning/projects/:projectId/manload/generate", requireAuth, requ
         if(!Array.isArray(matchResult.selectedTeamMembers))throw new Error("Team matching returned no valid selection array.");
         selectedProfileIds=validateTeamProfileSelection(matchResult.selectedTeamMembers,availableTeamProfiles,recommendedTeamSize,requiredRoles);
         teamMatchingModel=matching.model||"local-model";
-      }catch(error){selectedProfileIds=[];console.warn("Local AI Team Profile matching fallback:",error.message);}
+      }catch(error){selectedProfileIds=[];console.warn("Colab AI Team Profile matching fallback:",error.message);}
     }
     if(Number(db.prepare("SELECT manload_locked FROM projects WHERE id=?").get(req.planningProject.id)?.manload_locked)===1)return reply(409,{error:"Manload was finalized during generation.",aiUsage:aiUsage.summary()});
     stage("save");
@@ -1418,7 +1837,7 @@ app.post("/api/planning/projects/:projectId/manload/generate", requireAuth, requ
         ...review.reviewItems.map(item=>"Scope to review separately: "+item.reason+" Evidence: "+item.quote),
         "Phase duration estimate: "+phaseDetails+".",
         "Team role allocations are mapped from the historical reference to the current project's role slots; individual names remain editable.",
-        "Team Profile matching: "+(teamAssignmentMode==="ai-profile-match"?"local AI selected verified Team Profile members":teamAssignmentMode==="ai-plus-profile-fallback"?"local AI matches were supplemented with role-ranked Team Profile suggestions":teamAssignmentMode==="role-ranked-profile-suggestions"?"role-ranked suggestions were selected from active Team Profiles because local AI matching returned no members":"no eligible Team Profile member was available; blank slots need manual assignment")+". Review role and person choices before finalizing.",
+        "Team Profile matching: "+(teamAssignmentMode==="ai-profile-match"?"Colab AI selected verified Team Profile members":teamAssignmentMode==="ai-plus-profile-fallback"?"local AI matches were supplemented with role-ranked Team Profile suggestions":teamAssignmentMode==="role-ranked-profile-suggestions"?"role-ranked suggestions were selected from active Team Profiles because local AI matching returned no members":"no eligible Team Profile member was available; blank slots need manual assignment")+". Review role and person choices before finalizing.",
         "Unknown client facts were not inferred. Missing information: "+(missing.length?missing.join(", "):"none reported by extraction")+".",
         ...((facts.scope?.department_count==null||facts.scope?.headcount_in_scope==null)?["Department count or headcount is missing; the historical reference sizing factor was used for the missing driver."]:[]),
         ...(scopeWarnings.length?["Additional scope requiring separate estimation: "+scopeWarnings.join(" ")]:[])
@@ -1447,7 +1866,7 @@ app.post("/api/planning/projects/:projectId/manload/generate", requireAuth, requ
     reply(200,{success:true,review,aiUsage:aiUsage.summary(),projectId:req.planningProject.id,customer,projectCode,projectName,serviceName,scope:scopeLines,phaseCount:estimate.rows.length,sectionCount:estimate.sections.length,totalDurationDays:estimate.totalDurationDays,totalManDays:estimate.totalManDays,onsiteWorksheetManDays:estimate.onsiteWorksheetManDays,offsiteWorksheetManDays:estimate.offsiteWorksheetManDays,estimateModel,scopeAnalysisModel,teamMatchingModel,teamAssignmentMode,overallMultiplier,aiRationale,scopeWarnings,extractionMode:extracted.extractionMode||"local-ai",missingInformation:missing,recommendedTeamSize,actualTeamSlots:team.length,assignedTeamSlots:team.filter(member=>String(member.display_name||"").trim()).length,recommendedRoles,planning:planningProjectData(req.planningProject.id,req.user)});
   }catch(error){
     console.error("Manload generation failed:",error);
-    reply(503,{aiUsage:aiUsage.summary(),error:error.message||"Manload generation failed. Check the local model and historical template."});
+    reply(503,{aiUsage:aiUsage.summary(),error:error.message||"Manload generation failed. Check the Colab model and historical template."});
   }finally{
     clearHeartbeat();
   }
@@ -1459,6 +1878,10 @@ app.post("/api/planning/projects/:projectId/manload/import-preview", requireAuth
   try{
     const parsed=await parseManloadWorkbook(raw);
     const project=req.planningProject;
+    const expected=engagementType(project.service_name,project.scope_of_work);
+    const workbookService=parsed.header.serviceName;
+    if(expected!=="implementation"&&workbookService&&engagementType(workbookService,workbookService)!==expected)
+      return res.status(409).json({error:"Workbook service does not match this "+expected+" project. Check Service Name in C6."});
     const existingCounts={sections:db.prepare("SELECT COUNT(*) AS count FROM project_plan_sections WHERE project_id=?").get(project.id).count,phases:db.prepare("SELECT COUNT(*) AS count FROM project_plan_phases WHERE project_id=?").get(project.id).count,team:db.prepare("SELECT COUNT(*) AS count FROM project_team_members WHERE project_id=?").get(project.id).count,hasPlan:Boolean(db.prepare("SELECT 1 FROM project_plans WHERE project_id=?").get(project.id))};
     const token=randomBytes(24).toString("hex");
     for(const [key,value] of manloadImportPreviews)if(value.expiresAt<Date.now())manloadImportPreviews.delete(key);
@@ -1490,7 +1913,7 @@ app.post("/api/planning/projects/:projectId/manload/import-apply", requireAuth, 
     const resolveTeamId=label=>{const slot=String(label||"").match(/^\[Unnamed slot (\d+)\]$/i);return slot?teamIds.get(`slot:${slot[1]}`):teamIds.get(`name:${normalizeTeamName(label)}`);};
     for(const existing of oldTeam)if(!retained.has(existing.id))db.prepare("DELETE FROM project_team_members WHERE id=?").run(existing.id);
     const insertSection=db.prepare("INSERT INTO project_plan_sections(project_id,section_name,duration_days,position,created_by,updated_by) VALUES(?,?,?,?,?,?)");
-    const insertPhase=db.prepare("INSERT INTO project_plan_phases(project_id,section_id,phase_code,phase_name,start_date,end_date,duration_days,mandays,onsite_days,offsite_days,payment_terms,member_allocations,responsible_members,position,created_by,updated_by) VALUES(?,?,?,?,'','',0,?,?,?,?,?,?,?, ?,?)");
+    const insertPhase=db.prepare("INSERT INTO project_plan_phases(project_id,section_id,phase_code,phase_name,start_date,end_date,duration_days,mandays,onsite_days,offsite_days,payment_terms,member_allocations,responsible_members,position,created_by,updated_by) VALUES(?,?,?,?,'','',?,?,?,?,?,?,?,?, ?,?)");
     let taskPosition=0;
     imported.sheets.onsite.sections.forEach((section,index)=>{
       const sectionId=Number(insertSection.run(req.planningProject.id,section.name,section.durationDays,index,req.user.id,req.user.id).lastInsertRowid);
@@ -1499,12 +1922,12 @@ app.post("/api/planning/projects/:projectId/manload/import-apply", requireAuth, 
         const onsiteTasks=imported.sheets.onsite.sections[index].tasks,offsiteTasks=imported.sheets.offsite.sections[index].tasks;
         for(const [name,values] of Object.entries(onsiteTasks[taskIndex].allocations)){const id=resolveTeamId(name);if(id!==undefined)onsiteAllocations[String(id)]={offsiteDays:values.offsiteDays,onsiteDays:values.onsiteDays};}
         for(const [name,values] of Object.entries(offsiteTasks[taskIndex].allocations)){const id=resolveTeamId(name);if(id!==undefined)offsiteAllocations[String(id)]={offsiteDays:values.offsiteDays,onsiteDays:values.onsiteDays};}
-        const memberAllocations={onsiteSheet:onsiteAllocations,offsiteSheet:offsiteAllocations,legacyShared:{}};
-        const all=[...Object.values(onsiteAllocations),...Object.values(offsiteAllocations)];
+        const memberAllocations=mergeManloadWorksheetAllocations({onsiteSheet:onsiteAllocations,offsiteSheet:offsiteAllocations});
+        const all=Object.values(memberAllocations.onsiteSheet);
         const onsiteDays=all.reduce((sum,item)=>sum+Number(item.onsiteDays||0),0),offsiteDays=all.reduce((sum,item)=>sum+Number(item.offsiteDays||0),0);
         const responsible=imported.team.filter(member=>{const memberId=member.name?teamIds.get(`name:${normalizeTeamName(member.name)}`):teamIds.get(`slot:${member.slot+1}`),a=onsiteAllocations[String(memberId)]||{},b=offsiteAllocations[String(memberId)]||{};return Number(a.onsiteDays||0)+Number(a.offsiteDays||0)+Number(b.onsiteDays||0)+Number(b.offsiteDays||0)>0;}).map(member=>member.name).filter(Boolean).join(", ");
         const mandays=Object.keys(onsiteAllocations).length||Object.keys(offsiteAllocations).length?onsiteDays+offsiteDays:Number(task.mandays||0);
-        insertPhase.run(req.planningProject.id,sectionId,task.code,task.description,mandays,onsiteDays,offsiteDays,task.paymentTerms,JSON.stringify(memberAllocations),responsible,taskPosition++,req.user.id,req.user.id);
+        insertPhase.run(req.planningProject.id,sectionId,task.code,task.description,task.durationDays||0,mandays,onsiteDays,offsiteDays,task.paymentTerms,JSON.stringify(memberAllocations),responsible,taskPosition++,req.user.id,req.user.id);
       });
     });
     const header=imported.header,onsite=imported.sheets.onsite,offsite=imported.sheets.offsite;
@@ -1634,22 +2057,26 @@ app.get("/api/planning/projects/:projectId/template-export/:documentType", requi
       const sourceScope=kickoffScope(savedBrief?.is_approved===1?savedBrief.project_scope:"",plan.onsite_scope,project.scope_of_work);
       brief.project_scope=sourceScope;
       if(req.get("X-SC-Draft-With-Local-AI")==="1"){
-        try{deliveryActivities=await suggestKickoffDeliveryActivities(sections,phases);}
+        try{deliveryActivities=await suggestKickoffDeliveryActivities(sections,phases,planningChat);}
         catch(error){
           const reason=/timed out/i.test(error.message)?"timeout":error instanceof SyntaxError?"invalid JSON":"model unavailable or response rejected";
-          console.warn("Kick-off local AI fallback:",reason);
+          console.warn("Kick-off Colab AI fallback:",reason);
         }
       }
-      res.setHeader("X-SC-Kickoff-Delivery",deliveryActivities?.size?"local-ai":"activity-plan");
+      res.setHeader("X-SC-Kickoff-Delivery",deliveryActivities?.size?"colab":"activity-plan");
+    }
+    if(documentType==="audit_plan"&&req.query.days!=null){
+      try{auditPlanInputs({phases,team,brief,plan,auditStart:req.query.start,auditDays:req.query.days});}
+      catch(error){return res.status(400).json({error:error.message});}
     }
     const auditDossier=documentType==="audit_plan"?getProjectDossier(db,project.id):null;
-    const output=await exportPlanningProjectDocument(documentType,{project,brief,plan,phases,sections,team,deliveryActivities,client:auditDossier?.client,engagement:auditDossier?.engagement});
+    const output=await exportPlanningProjectDocument(documentType,{project,brief,plan,phases,sections,team,deliveryActivities,...(documentType==="audit_plan"?{auditStart:req.query.start,auditDays:req.query.days}:{}),client:auditDossier?.client,engagement:auditDossier?.engagement});
     if(documentType==="team_profile")db.prepare(`INSERT INTO project_team_profile_exports(project_id,source_signature,generated_by,generated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)
       ON CONFLICT(project_id) DO UPDATE SET source_signature=excluded.source_signature,generated_by=excluded.generated_by,generated_at=CURRENT_TIMESTAMP`).run(project.id,teamProfileSourceSignature(project.id),req.user.id);
     logAction(req.user.id,"EXPORT_PLANNING_TEMPLATE","project",project.id);
     if(documentType==="manload")res.setHeader("X-SC-Manload-Layout",manloadWorkbookLayout);
     res.setHeader("Cache-Control","private, no-store");res.setHeader("Content-Type",output.mimeType);res.setHeader("X-Content-Type-Options","nosniff");
-    res.setHeader("Content-Disposition",`attachment; filename="${projectDownloadFilename(project,documentType,output.extension,plan)}"`);res.end(output.buffer);
+    res.setHeader("Content-Disposition",downloadDisposition(projectDownloadFilename(project,documentType,output.extension,plan)));res.end(output.buffer);
   }catch(error){console.error("Planning template export failed:",documentType,error?.message);return res.status(500).json({error:"The document could not be generated. Review the saved project information and template availability, then try again."});}
 });
 app.put("/api/planning/projects/:projectId/plan", requireAuth, requireWorkflowPage("Manload"), requirePlanningProject, requireEditableManload, (req,res) => {
@@ -1823,7 +2250,7 @@ app.post("/api/planning/projects/:projectId/manload/team-suggestions", requireAu
   invalidateProjectPlan(req.planningProject.id);logAction(req.user.id,"SUGGEST_MANLOAD_TEAM_MEMBERS","project",req.planningProject.id);
   res.setHeader("Cache-Control","private, no-store");res.json({suggestedCount:suggestions.length,remainingSlots:blankSlots.length-suggestions.length,planning:planningProjectData(req.planningProject.id,req.user)});
 });
-app.put("/api/planning/projects/:projectId/manload/team-slots", requireAuth, requireAnyWorkflowPage(["Manload","Team Profile"]), requirePlanningProject, requireEditableManloadTeam, (req,res) => {
+app.put("/api/planning/projects/:projectId/manload/team-slots", requireAuth, requireAnyWorkflowPage(["Manload","Team Profile"]), requirePlanningProject, requireEditableManload, (req,res) => {
   const slots=Array.isArray(req.body?.slots)?req.body.slots:[];
   if(!slots.length||slots.length>50)return res.status(400).json({error:"A Manload must contain between 1 and 50 team member slots."});
   const normalized=slots.map(slot=>({memberId:Number.isSafeInteger(Number(slot?.memberId))&&Number(slot.memberId)>0?Number(slot.memberId):null,displayName:cleanManloadCell(slot?.displayName,180),roleTitle:cleanManloadCell(slot?.roleTitle,180)}));
@@ -1881,7 +2308,7 @@ app.delete("/api/planning/team/:memberId", requireAuth, requireWorkflowPage("Man
 app.post("/api/planning/projects/:projectId/documents", requireAuth, requirePlanningDocumentPage, requirePlanningProject, planningDraftLimiter, async (req,res) => {
   const documentType=cleanAuditField(req.body.documentType,40);
   if(!hasWorkflowPage(req.user,"Manload"))return res.status(403).json({error:"Manload access is required to generate documents from project planning data."});
-  if(documentType!=="proposal"&&req.body.confirmAiProcessing!==true) return res.status(400).json({error:"Confirm that this project's planning and team data is approved for processing by the local AI model on this device."});
+  if(documentType!=="proposal"&&req.body.confirmAiProcessing!==true) return res.status(400).json({error:"Confirm that this project's planning and team data is approved for processing by the Colab AI model."});
   const brief=db.prepare("SELECT standard,service_name,project_scope,locations,audit_start,audit_end,source_reference,is_approved FROM audit_project_briefs WHERE project_id=?").get(req.planningProject.id)||null;
   const plan=db.prepare("SELECT * FROM project_plans WHERE project_id=?").get(req.planningProject.id);
   if(!plan) return res.status(409).json({error:"Save the Manload plan before generating this document."});
@@ -1895,7 +2322,7 @@ app.post("/api/planning/projects/:projectId/documents", requireAuth, requirePlan
   if(unassigned.length)return res.status(409).json({error:"Complete the assigned team names and roles in Manload. Affected activities: "+unassigned.join(", ")});
   if(!phases.length) return res.status(409).json({error:"Add at least one project phase before generating planning documents."});
   if(["org_chart","team_profile"].includes(documentType)&&!team.length) return res.status(409).json({error:"Add project team members before generating this document."});
-  if(documentType==="timeline"&&phases.some(phase=>!(phase.workingDays>0))) return res.status(409).json({error:"Add start and end dates to every phase before generating the Timeline."});
+  if(["timeline","proposal"].includes(documentType)&&phases.some(phase=>!(phase.workingDays>0))) return res.status(409).json({error:"Add start and end dates to every phase before generating the Timeline."});
   const durationDays=db.prepare("SELECT SUM(duration_days) AS total FROM project_plan_sections WHERE project_id=?").get(req.planningProject.id).total??plan.planned_duration_days;
   const phaseTotals={durationDays,worksheet,mandays:phases.reduce((n,p)=>n+p.mandays,0),onsiteDays:phases.reduce((n,p)=>n+p.onsite_days,0),offsiteDays:phases.reduce((n,p)=>n+p.offsite_days,0)};
   const selectedProjectTeam=["proposal","team_profile"].includes(documentType)?team.map(({display_name,role_title,biography,education,qualifications})=>({display_name,role_title,biography,education,qualifications})): ["manload","org_chart","kickoff"].includes(documentType)?team.map(({display_name,role_title})=>({display_name,role_title})):[];
@@ -1942,7 +2369,7 @@ app.post("/api/planning/projects/:projectId/documents", requireAuth, requirePlan
     }catch(error){return res.status(503).json({error:error.message||"Could not generate the Proposal from the saved Manload."});}
   }
   try{
-    const aiResult=await localAIChat({system:instructions,messages:[{role:"user",content:input}],maxTokens:5000});
+    const aiResult=await planningChat({system:instructions,messages:[{role:"user",content:input}],maxTokens:5000});
     const content=aiResult.text;
     const model=aiResult.model;
     const title=`${planningDocLabels[documentType]} — ${req.planningProject.name}`;
@@ -1950,7 +2377,7 @@ app.post("/api/planning/projects/:projectId/documents", requireAuth, requirePlan
     logAction(req.user.id,"GENERATE_PLANNING_DOCUMENT","planning_document",String(result.lastInsertRowid));
     const document=db.prepare("SELECT id,document_type,title,content_markdown,model,review_status,created_by,reviewed_by,reviewed_at,created_at FROM planning_documents WHERE id=?").get(result.lastInsertRowid);
     res.setHeader("Cache-Control","private, no-store");res.status(201).json({document});
-  }catch(error){return res.status(503).json({error:error.message||"Could not reach the local AI model server. Check LM Studio and model availability."});}
+  }catch(error){return res.status(503).json({error:error.message||"Check the configured AI provider connection and model availability."});}
 });
 app.put("/api/planning/documents/:documentId/content", requireAuth, (req,res) => {
   const id=Number(req.params.documentId);if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:"Invalid document ID."});
@@ -1958,7 +2385,7 @@ app.put("/api/planning/documents/:documentId/content", requireAuth, (req,res) =>
   if(doc.document_type!=="proposal")return res.status(400).json({error:"Only Technical Proposal drafts support field editing."});
   if(!hasWorkflowPage(req.user,"Proposal"))return res.status(403).json({error:"You do not have permission to edit Proposal documents."});
   if(!canAccessProject(req.user,doc.project_id))return res.status(403).json({error:"You do not have access to this project."});
-  if(doc.created_by!==req.user.id&&!["admin","manager","reviewer"].includes(req.user.role))return res.status(403).json({error:"Only the document creator or a Reviewer, Manager, or Admin can edit this Proposal."});
+  if(doc.created_by!==req.user.id&&!["admin","manager"].includes(req.user.role))return res.status(403).json({error:"Only the document creator or a Reviewer, Manager, or Admin can edit this Proposal."});
   const parsed=validateProposalDraft(req.body.contentMarkdown);
   if(!parsed)return res.status(400).json({error:"The Proposal fields are invalid or exceed the allowed size."});
   let content;try{content=JSON.stringify(mergeManloadProposalEdits(validateProposalDraft(doc.content_markdown),parsed));}catch(error){return res.status(409).json({error:error.message});}
@@ -1972,12 +2399,20 @@ app.put("/api/planning/documents/:documentId/content", requireAuth, (req,res) =>
 });
 app.patch("/api/planning/documents/:documentId", requireAuth, requireAuditReviewer, (req,res) => {
   const id=Number(req.params.documentId);if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:"Invalid document ID."});
-  const doc=db.prepare("SELECT id,project_id,document_type,review_status FROM planning_documents WHERE id=?").get(id);if(!doc)return res.status(404).json({error:"Generated document not found."});
+  const doc=db.prepare("SELECT id,project_id,document_type,review_status,content_markdown FROM planning_documents WHERE id=?").get(id);if(!doc)return res.status(404).json({error:"Generated document not found."});
   const page=planningDocumentPages[doc.document_type];if(!hasWorkflowPage(req.user,page))return res.status(403).json({error:`You do not have permission to review ${page} documents.`});
   if(!canAccessProject(req.user,doc.project_id))return res.status(403).json({error:"You do not have access to this project."});
   const reviewStatus=cleanAuditField(req.body.reviewStatus,20);if(!new Set(["Draft","Reviewed","Issued"]).has(reviewStatus))return res.status(400).json({error:"Invalid document review status."});
-  if(reviewStatus!=="Draft"&&!["admin","manager","reviewer"].includes(req.user.role))return res.status(403).json({error:"A Reviewer, Manager, or Admin must review and issue planning documents."});
+  if(reviewStatus!=="Draft"&&!["admin","manager"].includes(req.user.role))return res.status(403).json({error:"A Manager or Admin must review and issue planning documents."});
   if(doc.review_status==="Issued")return res.status(409).json({error:"Issued documents cannot be reopened. Generate a new revision instead."});
+  if(reviewStatus==="Issued"&&doc.document_type==="proposal"){
+    const draft=validateProposalDraft(doc.content_markdown);
+    if(!draft?.fields.some(field=>field.id.startsWith("member-")))return res.status(409).json({error:"Assign the project team before issuing."});
+    const missing=missingProposalFields(draft);
+    if(!draft||missing.length)return res.status(409).json({error:missing.length?"Complete before issuing: "+missing.map(f=>f.label).join(", "):"Regenerate this Proposal before issuing."});
+    const phases=db.prepare("SELECT phase_code,phase_name,start_date,end_date FROM project_plan_phases WHERE project_id=?").all(doc.project_id);
+    if(!scheduleMatches(draft,phases))return res.status(409).json({error:"The Proposal does not match the saved Timeline. Create a new revision."});
+  }
   if(reviewStatus==="Issued"&&doc.review_status!=="Reviewed")return res.status(409).json({error:"Review the draft before marking it issued."});
   db.prepare("UPDATE planning_documents SET review_status=?,reviewed_by=?,reviewed_at=CASE WHEN ?='Draft' THEN NULL ELSE CURRENT_TIMESTAMP END WHERE id=?").run(reviewStatus,reviewStatus==="Draft"?null:req.user.id,reviewStatus,id);
   logAction(req.user.id,reviewStatus==="Issued"?"ISSUE_PLANNING_DOCUMENT":"REVIEW_PLANNING_DOCUMENT","planning_document",String(id));
@@ -2002,7 +2437,8 @@ app.get("/api/planning/documents/:documentId/export/:format", requireAuth, async
     }
     logAction(req.user.id,"EXPORT_PLANNING_DOCUMENT","planning_document",String(id));
     const projectPlan=db.prepare("SELECT manload_project_code,manload_customer_name FROM project_plans WHERE project_id=?").get(project.id);
-    res.setHeader("Cache-Control","private, no-store");res.setHeader("Content-Type",output.mimeType);res.setHeader("X-Content-Type-Options","nosniff");res.setHeader("Content-Disposition",`attachment; filename="${projectDownloadFilename(project,document.document_type,output.extension,projectPlan)}"`);res.end(output.buffer);
+
+    res.setHeader("Cache-Control","private, no-store");res.setHeader("Content-Type",output.mimeType);res.setHeader("X-Content-Type-Options","nosniff");res.setHeader("Content-Disposition",downloadDisposition(projectDownloadFilename(project,document.document_type,output.extension,projectPlan)));res.end(output.buffer);
   }catch{return res.status(500).json({error:"Could not create the requested Office document."});}
 });
 
@@ -2104,7 +2540,7 @@ app.post("/api/knowledge/projects/:projectId/documents/:documentId/index", requi
     console.error("Project document indexing failed:",code || "unknown_error");
     if (code === "document_has_too_many_chunks") return res.status(413).json({error:"This document is too large for the current local indexing limit."});
     if (code === "document_not_found") return res.status(404).json({error:"Project document not found."});
-    return res.status(503).json({error:"Local document indexing failed. Check that BGE-M3 is loaded in LM Studio."});
+    return res.status(503).json({error:"Document indexing failed. Check the configured embedding model and provider connection."});
   }
 });
 
@@ -2208,14 +2644,10 @@ async function loadProjectFindings(projectId) {
   try {
     const signal = AbortSignal.timeout(5000);
     const [assessmentRes, runsRes] = await Promise.all([fetch(resource, { headers, signal }), fetch(`${resource}/runs`, { headers, signal })]);
-    if (!assessmentRes.ok || !runsRes.ok) return [];
-    const [assessment, runs] = await Promise.all([assessmentRes.json(), runsRes.json()]);
-    if (!assessment || !Array.isArray(runs) || !runs.length) return [];
-    const matchingRun = runs.findLast(item =>
-      item.revision === assessment.current_version && item.stale === false &&
-      (item.processing_mode !== "codex" || ["completed", "completed_with_warnings"].includes(item.status))
-    ) || runs.at(-1);
-    if (!matchingRun) return [];
+    if (!assessmentRes.ok || !runsRes.ok)throw Error("Checklist unavailable");
+    const [assessment,runs]=await Promise.all([assessmentRes.json(),runsRes.json()]);
+    const matchingRun=assessmentResult(runs,assessment);
+    if(!matchingRun)throw Error("No current assessment");
     const controls = new Map((assessment.controls || []).map(control => [control.id, control]));
     const failed = new Set([...(matchingRun.analysis_plan?.failed_control_ids || []), ...(matchingRun.analysis_plan?.skipped_control_ids || [])]);
     const classMap = { ofi: "OFI", nc_minor: "Minor NC", nc_major: "Major NC" };
@@ -2240,7 +2672,7 @@ async function loadProjectFindings(projectId) {
     }
     return mapped;
   } catch {
-    return [];
+    throw Object.assign(Error("Cannot verify current findings. Check the assessment service and reassess the current revision."),{status:409,expose:true});
   }
 }
 
@@ -2249,6 +2681,14 @@ app.get("/api/projects/:projectId/example-template/:documentType", requireAuth, 
   const project = req.planningProject;
   try {
     const {extension, bytes} = await openExampleTemplate(type);
+    if (extension === "pdf") {
+      res.setHeader("Cache-Control", "private, no-store");
+      if (req.query.download === "1") {
+        res.setHeader("Content-Disposition", 'attachment; filename="IACLOSE-example.pdf"');
+        return res.type("application/pdf").send(bytes);
+      }
+      return res.json({extension, fields:[], sources:[], suggestedValues:{}});
+    }
     const {revision, fields} = await editExampleTemplate(bytes,extension,{},type);
     const dossier = getProjectDossier(db,project.id);
     const canReadManload = hasWorkflowPage(req.user,"Manload");
@@ -2341,7 +2781,7 @@ app.post("/api/projects/:projectId/example-template/:documentType", requireAuth,
     res.setHeader("Cache-Control","private, no-store");
     res.setHeader("Content-Type",exampleTemplateMimes[extension]);
     const projectPlan=db.prepare("SELECT manload_project_code,manload_customer_name FROM project_plans WHERE project_id=?").get(req.planningProject.id);
-    res.setHeader("Content-Disposition",`attachment; filename="${projectDownloadFilename(req.planningProject,req.params.documentType,extension,projectPlan)}"`);
+    res.setHeader("Content-Disposition",downloadDisposition(projectDownloadFilename({...req.planningProject,organization:getProjectDossier(db,req.planningProject.id)?.client?.end_user},req.params.documentType,extension,projectPlan)));
     res.end(buffer);
   } catch (error) {
     const message = String(error?.message || "");
@@ -2405,7 +2845,22 @@ app.get("/api/project-documents/projects/:projectId/draft-inputs/:documentType",
   if (req.projectDocumentCategory === "policy") {
     const { client } = getProjectDossier(db,projectId);
     const organization = client.end_user || client.legal_name;
-    fields = {scope,templateValues:organization?{"[ORGANISATION NAME]":organization}:{}};
+    const { workflowContext } = loadProjectWorkflowContext(projectId);
+    const rawValues = {
+      "[ORGANISATION NAME]": workflowContext.organization,
+      "[SITE ADDRESS]": workflowContext.siteAddress,
+      "[IN-SCOPE DEPARTMENTS]": workflowContext.departments,
+      "[IN-SCOPE DEPARTMENT/PROCESS 1]": workflowContext.departmentList[0] || "",
+      "[IN-SCOPE DEPARTMENT/PROCESS 2]": workflowContext.departmentList[1] || "",
+      "[PREPARED BY]": workflowContext.preparedBy,
+      "[REVISION]": workflowContext.revision,
+      "[DOCUMENT CODE]": workflowContext.projectCode,
+      "[MANAGEMENT SYSTEM STANDARDS]": workflowContext.standard,
+      "[PRIMARY STORAGE LOCATION]": workflowContext.primaryStorage,
+      "[SITE NAME]": workflowContext.siteName
+    };
+    const templateValues = Object.fromEntries(Object.entries(rawValues).filter(([, value]) => Boolean(String(value || "").trim())));
+    fields = { scope, templateValues };
   }
   res.setHeader("Cache-Control","private, no-store");
   res.json({fields});
@@ -2472,7 +2927,7 @@ app.patch("/api/project-documents/:documentId", requireAuth, requireStoredProjec
   const document = req.projectDocument;
   if (req.body.fields && document.origin === "draft") {
     if (document.review_status === "Issued") return res.status(409).json({error:"Issued documents cannot be edited. Create a new draft revision."});
-    if (document.created_by !== req.user.id && !["admin","manager","reviewer"].includes(req.user.role)) return res.status(403).json({error:"Only the draft creator or a reviewer may edit this document."});
+    if (document.created_by !== req.user.id && !["admin","manager"].includes(req.user.role)) return res.status(403).json({error:"Only the draft creator or a reviewer may edit this document."});
     if (String(req.body.confirmProjectId||"").trim() !== document.project_id) return res.status(400).json({error:"Type the selected project ID to confirm this draft revision."});
     let fields;
     try { fields = normalizeProjectDocumentFields(document.document_type,req.body.fields); }
@@ -2487,7 +2942,7 @@ app.patch("/api/project-documents/:documentId", requireAuth, requireStoredProjec
     const allowedStatuses = document.origin === "imported" ? ["Imported","Reviewed"] : ["Draft","Reviewed","Issued"];
     const reviewStatus = cleanAuditField(req.body.reviewStatus,20);
     if (!allowedStatuses.includes(reviewStatus)) return res.status(400).json({error:"Invalid document review status."});
-    if (reviewStatus !== "Draft" && reviewStatus !== "Imported" && !["admin","manager","reviewer"].includes(req.user.role)) return res.status(403).json({error:"A Reviewer, Manager, or Admin must review and issue documents."});
+    if (reviewStatus !== "Draft" && reviewStatus !== "Imported" && !["admin","manager"].includes(req.user.role)) return res.status(403).json({error:"A Manager or Admin must review and issue documents."});
     if (reviewStatus === "Issued" && document.review_status !== "Reviewed") return res.status(409).json({error:"Review the draft before marking it issued."});
     db.prepare("UPDATE project_documents SET review_status=?,reviewed_by=?,reviewed_at=CASE WHEN ? IN ('Reviewed','Issued') THEN CURRENT_TIMESTAMP ELSE NULL END,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").run(reviewStatus,reviewStatus === "Reviewed" || reviewStatus === "Issued" ? req.user.id : null,reviewStatus,req.user.id,document.id);
     logAction(req.user.id,reviewStatus === "Issued" ? "ISSUE_PROJECT_DOCUMENT" : "REVIEW_PROJECT_DOCUMENT","project_document",String(document.id));
@@ -2516,13 +2971,16 @@ app.get("/api/project-documents/:documentId/export/:format", requireAuth, requir
   try { fields = JSON.parse(document.content_json||"{}"); }
   catch { return res.status(500).json({error:"The saved draft could not be read."}); }
   try {
-    const output = await exportProjectDocument(document.document_type,fields,req.projectDocumentProject,format);
+
     const projectPlan=db.prepare("SELECT manload_project_code,manload_customer_name FROM project_plans WHERE project_id=?").get(req.projectDocumentProject.id);
+    const exportProject = document.document_type === "audit_report"
+      ? reportProject(req.projectDocumentProject, projectPlan) : req.projectDocumentProject;
+    const output = await exportProjectDocument(document.document_type,fields,exportProject,format);
     logAction(req.user.id,"EXPORT_PROJECT_DOCUMENT","project_document",String(document.id));
     res.setHeader("Cache-Control","private, no-store");
     res.setHeader("Content-Type",output.mimeType);
     res.setHeader("X-Content-Type-Options","nosniff");
-    res.setHeader("Content-Disposition",`attachment; filename="${projectDownloadFilename(req.projectDocumentProject,document.document_type,output.extension,projectPlan)}"`);
+    res.setHeader("Content-Disposition",downloadDisposition(projectDownloadFilename({...req.projectDocumentProject,audit_start:fields.auditDates,organization:getProjectDossier(db,req.projectDocumentProject.id)?.client?.end_user},document.document_type,output.extension,projectPlan)));
     res.end(output.buffer);
   } catch (error) {
     if (error?.message === "unsupported_export_format") return res.status(400).json({error:`Export this draft as ${projectDocumentTypes[document.document_type].format.toUpperCase()}.`});
@@ -2533,7 +2991,8 @@ app.get("/api/project-documents/:documentId/export/:format", requireAuth, requir
 app.get("/api/ai/status", requireAuth, requireAIAccess, async (_req, res) => {
   res.setHeader("Cache-Control", "private, no-store");
   const status = await getLocalAIStatus();
-  res.json({ ...status, configured: Boolean(status.configured && status.reachable), provider: status.providerLabel || "LM Studio", features: ["assistant", "project_context", "local_embeddings"] });
+  const {baseUrl, reason, ...publicStatus} = status;
+  res.json({ ...publicStatus, configured: Boolean(status.configured && status.reachable), provider: status.providerLabel || "LM Studio", features: ["assistant", "project_context", "local_embeddings"] });
 });
 app.get("/api/ai/projects", requireAuth, requireAIAccess, (req, res) => {
   res.setHeader("Cache-Control", "private, no-store");
@@ -2569,11 +3028,11 @@ app.post("/api/ai/chat", requireAuth, requireAIAccess, aiLimiter, async (req, re
     res.setHeader("Cache-Control", "private, no-store");
     res.json({ answer: aiResult.text, model: aiResult.model });
   } catch (error) {
-    res.status(503).json({ error: error.message || "Could not reach the local AI model server. Check LM Studio and model availability." });
+    res.status(503).json({ error: error.message || "Check the configured AI provider connection and model availability." });
   }
 });
 
-const teamProfileColumns="id,display_name,title,level,biography,education,experience,languages_json,skills_json,certifications_json,active";
+const teamProfileColumns="id,display_name,title,level,responsibilities,biography,education,experience,languages_json,skills_json,certifications_json,active";
 function readTeamWorkContact(body, current={work_phone:"",work_email:""}) {
   const phone=Object.hasOwn(body,"workPhone")?String(body.workPhone??"").trim():current.work_phone;
   const email=Object.hasOwn(body,"workEmail")?String(body.workEmail??"").trim():current.work_email;
@@ -2598,7 +3057,7 @@ app.post("/api/team-profiles", requireAuth, (req,res) => {
   if(!name||name.length>120||!title||title.length>120||!level)return res.status(400).json({error:"Enter a team member name, role title and a level from 1 to 999."});
   const contact=readTeamWorkContact(req.body);
   if(contact.error)return res.status(400).json({error:contact.error});
-  const result=db.prepare("INSERT INTO people(display_name,title,level,languages_json,biography,education,experience,skills_json,certifications_json,work_phone,work_email,created_by,updated_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").run(name,title,level,asJsonList(req.body.languages),biography,education,experience,asJsonList(req.body.skills),asJsonList(req.body.certifications),contact.phone,contact.email,req.user.id,req.user.id);
+  const result=db.prepare("INSERT INTO people(display_name,title,level,languages_json,biography,education,experience,skills_json,certifications_json,work_phone,work_email,responsibilities,created_by,updated_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(name,title,level,asJsonList(req.body.languages),biography,education,experience,asJsonList(req.body.skills),asJsonList(req.body.certifications),contact.phone,contact.email,String(req.body.responsibilities||"").trim().slice(0,2000),req.user.id,req.user.id);
   logAction(req.user.id,"CREATE_TEAM_PROFILE","team_profile",String(result.lastInsertRowid));
   res.status(201).json({profile:db.prepare(`SELECT ${teamProfileColumns},work_phone,work_email FROM people WHERE id=?`).get(result.lastInsertRowid)});
 });
@@ -2668,7 +3127,7 @@ app.put("/api/team-profiles/:id", requireAuth, (req,res) => {
   const languages=Object.hasOwn(req.body,"languages")?asJsonList(req.body.languages):current.languages_json;
   const contact=readTeamWorkContact(req.body,current);
   if(contact.error)return res.status(400).json({error:contact.error});
-  db.prepare("UPDATE people SET display_name=?,title=?,level=?,languages_json=?,biography=?,education=?,experience=?,skills_json=?,certifications_json=?,work_phone=?,work_email=?,active=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").run(name,title,level,languages,biography,education,experience,asJsonList(req.body.skills),asJsonList(req.body.certifications),contact.phone,contact.email,active,req.user.id,id);
+  db.prepare("UPDATE people SET display_name=?,title=?,level=?,languages_json=?,biography=?,education=?,experience=?,skills_json=?,certifications_json=?,work_phone=?,work_email=?,responsibilities=COALESCE(?,responsibilities),active=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").run(name,title,level,languages,biography,education,experience,asJsonList(req.body.skills),asJsonList(req.body.certifications),contact.phone,contact.email,req.body.responsibilities==null?null:String(req.body.responsibilities).trim().slice(0,2000),active,req.user.id,id);
   logAction(req.user.id,"UPDATE_TEAM_PROFILE","team_profile",String(id)); res.json({profile:db.prepare(`SELECT ${teamProfileColumns},work_phone,work_email FROM people WHERE id=?`).get(id)});
 });
 
@@ -2693,12 +3152,68 @@ function requireComplianceProject(req, res, next) {
   req.complianceProject = project;
   next();
 }
+function checklistPeople(linkedId) {
+  return linkedId
+    ? Object.fromEntries(
+        db.prepare("SELECT control_id,names FROM checklist_interviewees WHERE assessment_id=? ORDER BY rowid").all(linkedId)
+          .map(r => [r.control_id, String(r.names || "").trim().slice(0, 300)])
+          .filter(([, v]) => v)
+      )
+    : {};
+}
+
+function reportProject(project, plan) {
+  const id = db.prepare("SELECT assessment_id FROM project_assessments WHERE project_id=?").get(project.id)?.assessment_id;
+  const people = Object.values(checklistPeople(id)).flatMap(value=>value.split(/[;\n]+/));
+  const names = new Map();
+  for (const entry of people) {
+    const name = entry.trim().replace(/\s+/g," ");
+    const key = name.toLowerCase();
+    if (name && !names.has(key)) names.set(key,name);
+  }
+  return {
+    ...project,
+    auditReportTemplate:true,
+    clientLogo:clientLogo(project.id),
+    workingGroup:[...names.values()],
+    checklistReference:projectDownloadFilename(project,"audit_checklist","xlsx",plan).replace(/^6\.1 |\.xlsx$/g,"")
+  };
+}
+
+function checklistHeader({id}, assessmentId = "") {
+  const project=db.prepare("SELECT id,client,scope_of_work,service_name FROM projects WHERE id=?").get(id);
+  const plan=db.prepare("SELECT * FROM project_plans WHERE project_id=?").get(id)||{};
+  const brief=db.prepare("SELECT * FROM audit_project_briefs WHERE project_id=? AND is_approved=1").get(id)||{};
+  const row=db.prepare("SELECT content_json FROM project_documents WHERE project_id=? AND document_type='audit_plan' AND origin='draft' ORDER BY id DESC LIMIT 1").get(id);
+  let fields={};
+  try { fields=JSON.parse(row?.content_json||"{}")||{}; } catch {}
+  const dossier=getProjectDossier(db,id);
+  const details=auditPlanDetails({project,plan,brief,client:dossier?.client,engagement:dossier?.engagement});
+  let schedule={};
+  try { schedule=auditPlanInputs({plan,brief,team:getPlanningTeam(id),phases:db.prepare("SELECT * FROM project_plan_phases WHERE project_id=? ORDER BY position,id").all(id)}); }
+  catch { console.warn("Checklist dates unavailable from Manload"); }
+  const linkedId = assessmentId || db.prepare("SELECT assessment_id FROM project_assessments WHERE project_id=?").get(id)?.assessment_id;
+  const interviewees = checklistPeople(linkedId);
+  const header={
+    company:dossier?.client?.end_user||dossier?.client?.legal_name||plan.manload_customer_name||project.client,
+    location:fields.locations||brief.locations||details.address,
+    scope:fields.scope||details.scope||details.departments.join("\n"),
+    dates:fields.auditDates||[brief.audit_start,brief.audit_end].filter(Boolean).join(" - ")||schedule.dates?.join(", "),
+    team:fields.auditTeam||schedule.assigned?.map(m=>m.name).join("\n"),
+    auditee:fields.auditeeContact || (() => { const aid = assessmentId || (db.prepare("SELECT assessment_id FROM project_assessments WHERE project_id=?").get(id)?.assessment_id || ""); return aid ? [...new Set(db.prepare("SELECT names FROM checklist_interviewees WHERE assessment_id=?").all(aid).flatMap(r => String(r.names || "").split(/[;\n]+/).map(s => s.trim()).filter(Boolean)))].join("; ") : ""; })(), standard:fields.standard||brief.standard,
+    objective:fields.objective, documents:fields.references
+  };
+  const payload = Object.fromEntries(Object.entries(header).map(([k,v])=>[k,String(v||"").trim().slice(0,500)]));
+  if (Object.keys(interviewees).length) payload.interviewees = interviewees;
+  return Buffer.from(JSON.stringify(payload)).toString("base64");
+}
 async function callComplianceApi(req, res, apiPath, { timeoutMs = 30000, method = req.method, body = req.body } = {}) {
   const base = (process.env.COMPLIANCE_API_URL || "http://127.0.0.1:8001").replace(/\/+$/, "");
   const headers = {};
   if (process.env.COMPLIANCE_API_KEY) headers.Authorization = `Bearer ${process.env.COMPLIANCE_API_KEY}`;
   if (body !== undefined && !Buffer.isBuffer(body)) headers["Content-Type"] = "application/json";
   try {
+    if(req.complianceProject && /^\/api\/assessments\/[^/]+\/(?:agent-runs\/[^/]+\/)?(?:export|preview)(?:[?]|$)/.test(apiPath)) headers["X-Checklist-Header"]=checklistHeader(req.complianceProject, req.linkedAssessmentId);
     const response = await fetch(`${base}${apiPath}`, {
       method, headers, body: body === undefined ? undefined : Buffer.isBuffer(body) ? body : JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs)
@@ -2707,7 +3222,12 @@ async function callComplianceApi(req, res, apiPath, { timeoutMs = 30000, method 
     const data = await response.arrayBuffer();
     res.status(response.status);
     res.setHeader("Content-Type", contentType);
-    const disposition = response.headers.get("content-disposition");
+    let disposition = response.headers.get("content-disposition");
+    if (response.ok && req.complianceProject && apiPath.endsWith("/export") && contentType.includes("spreadsheetml")) {
+      const project = db.prepare("SELECT id,project_code,client FROM projects WHERE id=?").get(req.complianceProject.id);
+      const plan = db.prepare("SELECT manload_project_code,manload_customer_name FROM project_plans WHERE project_id=?").get(project.id);
+      disposition = downloadDisposition(projectDownloadFilename(project,"audit_checklist","xlsx",plan));
+    }
     if (disposition) res.setHeader("Content-Disposition", disposition);
     const contentTypeOptions = response.headers.get("x-content-type-options");
     if (contentTypeOptions) res.setHeader("X-Content-Type-Options", contentTypeOptions);
@@ -2719,13 +3239,22 @@ async function callComplianceApi(req, res, apiPath, { timeoutMs = 30000, method 
 }
 app.get("/api/compliance/projects",requireAuth,requireCompliancePage,(req,res)=>{
   const items=userHasPermission(req.user,"projects:view")
-    ? db.prepare("SELECT id,name,client,owner,initials,stage,progress,due,status,tone,manload_locked FROM projects ORDER BY created_at DESC,rowid DESC").all()
-    : db.prepare("SELECT p.id,p.name,p.client,p.owner,p.initials,p.stage,p.progress,p.due,p.status,p.tone,p.manload_locked FROM projects p JOIN project_access a ON a.project_id=p.id WHERE a.user_id=? ORDER BY p.created_at DESC,p.rowid DESC").all(req.user.id);
+    ? db.prepare("SELECT id,name,client,service_name,owner,initials,stage,progress,due,status,tone,manload_locked FROM projects ORDER BY created_at DESC,rowid DESC").all()
+    : db.prepare("SELECT p.id,p.name,p.client,p.service_name,p.owner,p.initials,p.stage,p.progress,p.due,p.status,p.tone,p.manload_locked FROM projects p JOIN project_access a ON a.project_id=p.id WHERE a.user_id=? ORDER BY p.created_at DESC,p.rowid DESC").all(req.user.id);
   res.json({projects:items});
 });
+app.get("/api/compliance/auditors", requireAuth, requireCompliancePage, (_req, res) => {
+  const auditors = db.prepare("SELECT id,display_name,title FROM people WHERE active=1 AND consent_status<>'withdrawn' ORDER BY display_name COLLATE NOCASE,id").all();
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json({ auditors });
+});
 app.get("/api/compliance/standards", requireAuth, requireCompliancePage, (req,res) => callComplianceApi(req,res,"/api/standards"));
-app.post("/api/compliance/standards/import", requireAuth, requireCompliancePage, express.raw({ type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", limit: "10mb" }), async (req,res) => {
-  const name=String(req.headers["x-standard-name"]||"").trim(), version=String(req.headers["x-standard-version"]||"").trim();
+app.post("/api/compliance/standards/import", requireAuth, requireCompliancePage, express.raw({ type: ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream"], limit: "10mb" }), async (req,res) => {
+  let name, version;
+  try {
+    name = decodeURIComponent(req.headers["x-standard-name"] || "").trim();
+    version = decodeURIComponent(req.headers["x-standard-version"] || "").trim();
+  } catch { return res.status(400).json({error:"Invalid checklist name or version."}); }
   if(!Buffer.isBuffer(req.body)||!req.body.length||!name||!version)return res.status(400).json({error:"Provide an XLSX checklist, standard name, and version."});
   const base=(process.env.COMPLIANCE_API_URL||"http://127.0.0.1:8001").replace(/\/+$/,"");
   const form=new FormData();form.append("name",name);form.append("version",version);form.append("file",new Blob([req.body],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),"checklist.xlsx");
@@ -2735,7 +3264,16 @@ app.post("/api/compliance/standards/import", requireAuth, requireCompliancePage,
 });
 app.get("/api/compliance/projects/:projectId/assessment", requireAuth, requireCompliancePage, requireComplianceProject, async (req,res) => {
   const link = db.prepare("SELECT assessment_id FROM project_assessments WHERE project_id=?").get(req.complianceProject.id);
-  if (!link) return res.json({ assessment: null });
+  if (!link) {
+    const { workflowContext } = loadProjectWorkflowContext(req.complianceProject.id);
+    return res.json({
+      assessment: null,
+      defaults: {
+        departments: workflowContext.departments,
+        auditor: workflowContext.leadAuditor || ""
+      }
+    });
+  }
   const base=(process.env.COMPLIANCE_API_URL||"http://127.0.0.1:8001").replace(/\/+$/,"");
   const headers={};if(process.env.COMPLIANCE_API_KEY)headers.Authorization=`Bearer ${process.env.COMPLIANCE_API_KEY}`;
   try{const upstream=await fetch(`${base}/api/assessments/${encodeURIComponent(link.assessment_id)}`,{headers,signal:AbortSignal.timeout(30000)});const text=await upstream.text();if(!upstream.ok)return res.status(upstream.status).type(upstream.headers.get("content-type")||"application/json").send(text);res.json({assessment:JSON.parse(text)});}
@@ -2743,7 +3281,8 @@ app.get("/api/compliance/projects/:projectId/assessment", requireAuth, requireCo
 });
 app.post("/api/compliance/projects/:projectId/assessment", requireAuth, requireCompliancePage, requireComplianceProject, async (req,res) => {
   if (db.prepare("SELECT 1 FROM project_assessments WHERE project_id=?").get(req.complianceProject.id)) return res.status(409).json({ error: "This project already has a linked assessment." });
-  const payload = { ...req.body, context: { ...req.body?.context, company: req.complianceProject.client } };
+  const { workflowContext } = loadProjectWorkflowContext(req.complianceProject.id);
+  const payload = { ...req.body, context: { ...req.body?.context, company: workflowContext.organization || req.complianceProject.client } };
   const base = (process.env.COMPLIANCE_API_URL || "http://127.0.0.1:8001").replace(/\/+$/, "");
   const headers = { "Content-Type": "application/json" };
   if (process.env.COMPLIANCE_API_KEY) headers.Authorization = `Bearer ${process.env.COMPLIANCE_API_KEY}`;
@@ -2760,6 +3299,21 @@ app.post("/api/compliance/projects/:projectId/assessment", requireAuth, requireC
     console.error("Compliance assessment creation failed:", error?.name || "Error");
     res.status(error?.name === "TimeoutError" ? 504 : 502).json({ error: error?.name === "TimeoutError" ? "Assessment creation timed out." : "The compliance service is unavailable." });
   }
+});
+const intervieweesPath="/api/compliance/projects/:projectId/assessment/:assessmentId/interviewees";
+app.get(intervieweesPath,requireAuth,requireCompliancePage,requireComplianceProject,linkedAssessment,(req,res)=>{
+  const rows=db.prepare("SELECT control_id,names FROM checklist_interviewees WHERE assessment_id=?").all(req.linkedAssessmentId);
+  res.setHeader("Cache-Control","no-store");
+  res.json(Object.fromEntries(rows.map(row=>[row.control_id,row.names])));
+});
+app.put(intervieweesPath,requireAuth,requireCompliancePage,requireComplianceProject,linkedAssessment,(req,res)=>{
+  const {controlId,names}=req.body||{};
+  if(typeof controlId!=="string" || !/^[a-z0-9][a-z0-9._ -]{0,99}$/i.test(controlId) ||
+     typeof names!=="string" || names.length>300 || /[\r\n]/.test(names))
+    return res.status(400).json({error:"Invalid control or interviewee name."});
+  if(names.trim()) db.prepare("INSERT INTO checklist_interviewees(assessment_id,control_id,names) VALUES (?,?,?) ON CONFLICT(assessment_id,control_id) DO UPDATE SET names=excluded.names").run(req.linkedAssessmentId,controlId,names.trim());
+  else db.prepare("DELETE FROM checklist_interviewees WHERE assessment_id=? AND control_id=?").run(req.linkedAssessmentId,controlId);
+  res.json({saved:true});
 });
 function linkedAssessment(req,res,next) {
   const link=db.prepare("SELECT assessment_id FROM project_assessments WHERE project_id=?").get(req.complianceProject.id);
@@ -2792,7 +3346,7 @@ function assessmentJobPath(req, action = "") {
 app.get("/api/compliance/projects/:projectId/jobs/:jobId",requireAuth,requireCompliancePage,requireComplianceProject,linkedAssessment,(req,res)=>callComplianceApi(req,res,assessmentJobPath(req)));
 app.post("/api/compliance/projects/:projectId/jobs/:jobId/cancel",requireAuth,requireCompliancePage,requireComplianceProject,linkedAssessment,(req,res)=>callComplianceApi(req,res,assessmentJobPath(req,"/cancel")));
 app.get("/api/compliance/projects/:projectId/assessment/:assessmentId/export",requireAuth,requireCompliancePage,requireComplianceProject,linkedAssessment,(req,res)=>callComplianceApi(req,res,`/api/assessments/${encodeURIComponent(req.linkedAssessmentId)}/export`));
-app.post("/api/compliance/projects/:projectId/assessment/:assessmentId/import", requireAuth, requireCompliancePage, requireComplianceProject, linkedAssessment, express.raw({ type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", limit: "10mb" }), async (req,res) => {
+app.post("/api/compliance/projects/:projectId/assessment/:assessmentId/import", requireAuth, requireCompliancePage, requireComplianceProject, linkedAssessment, express.raw({ type: ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream"], limit: "10mb" }), async (req,res) => {
   if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: "Provide an exported XLSX checklist." });
   const base = (process.env.COMPLIANCE_API_URL || "http://127.0.0.1:8001").replace(/\/+$/, "");
   const form = new FormData();
@@ -2800,9 +3354,24 @@ app.post("/api/compliance/projects/:projectId/assessment/:assessmentId/import", 
   const headers = {};
   if (process.env.COMPLIANCE_API_KEY) headers.Authorization = `Bearer ${process.env.COMPLIANCE_API_KEY}`;
   try {
+    if (req.complianceProject) headers["X-Checklist-Header"] = checklistHeader(req.complianceProject, req.linkedAssessmentId);
     const upstream = await fetch(`${base}/api/assessments/${encodeURIComponent(req.linkedAssessmentId)}/import`, { method: "POST", headers, body: form, signal: AbortSignal.timeout(120000) });
-    if (upstream.ok) logAction(req.user.id, "IMPORT_EXCEL", "compliance_assessment", req.linkedAssessmentId);
-    res.status(upstream.status).type(upstream.headers.get("content-type") || "application/json").send(Buffer.from(await upstream.arrayBuffer()));
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    if (upstream.ok) {
+      logAction(req.user.id, "IMPORT_EXCEL", "compliance_assessment", req.linkedAssessmentId);
+      try {
+        const parsed = JSON.parse(buf.toString("utf8"));
+        const entries = Object.entries(parsed?.imported_interviewees || {});
+        if (entries.length) {
+          const upsert = db.prepare("INSERT INTO checklist_interviewees(assessment_id,control_id,names) VALUES (?,?,?) ON CONFLICT(assessment_id,control_id) DO UPDATE SET names=excluded.names");
+          for (const [cid, rawNames] of entries) {
+            const names = String(rawNames || "").replace(/[\r\n]+/g, " ").trim().slice(0, 300);
+            if (/^[a-z0-9][a-z0-9._ -]{0,99}$/i.test(cid) && names) upsert.run(req.linkedAssessmentId, cid, names);
+          }
+        }
+      } catch {}
+    }
+    res.status(upstream.status).type(upstream.headers.get("content-type") || "application/json").send(buf);
   } catch (error) {
     console.error("Assessment Excel import failed:", error?.name || "Error");
     res.status(error?.name === "TimeoutError" ? 504 : 502).json({ error: error?.name === "TimeoutError" ? "Excel import timed out." : "The compliance service is unavailable." });
@@ -2831,8 +3400,9 @@ app.post("/api/compliance/projects/:projectId/assessment/:assessmentId/evidence"
   if (process.env.COMPLIANCE_API_KEY) headers.Authorization = `Bearer ${process.env.COMPLIANCE_API_KEY}`;
   try {
     const upstream = await fetch(`${base}/api/assessments/${encodeURIComponent(req.linkedAssessmentId)}/evidence`, { method: "POST", headers, body: form, signal: AbortSignal.timeout(120000) });
+    const buf = Buffer.from(await upstream.arrayBuffer());
     if (upstream.ok) logAction(req.user.id, "UPLOAD_EVIDENCE", "compliance_assessment", req.linkedAssessmentId);
-    res.status(upstream.status).type(upstream.headers.get("content-type") || "application/json").send(Buffer.from(await upstream.arrayBuffer()));
+    res.status(upstream.status).type(upstream.headers.get("content-type") || "application/json").send(buf);
   } catch (error) {
     console.error("Evidence upload failed:", error?.name || "Error");
     res.status(error?.name === "TimeoutError" ? 504 : 502).json({ error: error?.name === "TimeoutError" ? "Evidence upload timed out." : "The compliance service is unavailable." });
@@ -2852,15 +3422,15 @@ app.post("/api/projects", requireAuth, async (req, res) => {
   if (!hasWorkflowPage(req.user,"Projects")) return res.status(403).json({error:"You do not have permission to create projects."});
   const client = String(req.body.customerName || req.body.client || "").trim();
   const projectCode = String(req.body.projectCode || "").trim();
-  const serviceName = String(req.body.serviceName || "").trim();
+  let serviceName = String(req.body.serviceName || "").trim();
   const organizationType = String(req.body.organizationType || "").trim().toLowerCase();
   const scopeOfWork = String(req.body.scopeOfWork || "").trim();
   const projectSize = String(req.body.projectSize || "M").trim().toUpperCase();
   const owner = String(req.body.owner || req.user.username).trim();
-  const allowedService = "ISO/IEC 27001:2022 Implement and Certification";
+  const allowedServices = Object.values(services);
   if (!client || client.length > 160) return res.status(400).json({error:"Enter a Customer Name (maximum 160 characters)."});
   if (!projectCode || projectCode.length > 80) return res.status(400).json({error:"Enter a Project Code (maximum 80 characters)."});
-  if (serviceName !== allowedService) return res.status(400).json({error:"Choose a valid Service Name."});
+  if (!allowedServices.includes(serviceName)) return res.status(400).json({error:"Choose a valid Service Name."});
   if (!["private","government"].includes(organizationType)) return res.status(400).json({error:"Choose Private Sector or Government."});
   if (!["S","M","L"].includes(projectSize)) return res.status(400).json({error:"Choose project size S, M or L."});
   if (scopeOfWork.length > 20000) return res.status(400).json({error:"Scope of Work must not exceed 20,000 characters."});
@@ -2884,6 +3454,7 @@ app.post("/api/projects", requireAuth, async (req, res) => {
   }
   if (!scopeOfWork && !torFile) return res.status(400).json({error:"Enter a Scope of Work or attach a readable TOR document."});
   const id = "SC-" + new Date().getFullYear().toString().slice(-2) + "-" + randomBytes(3).toString("hex").toUpperCase();
+  serviceName=services[engagementType(serviceName,scopeOfWork+"\n"+torExtractedText)];
   const name = `${client} - ${serviceName}`.slice(0,160);
   const initials = owner.split(/\s+/).map(s => s[0] || "").join("").slice(0,2).toUpperCase() || "SC";
   const manloadLocked=0;
@@ -2926,6 +3497,26 @@ app.delete("/api/projects/:projectId", requireAuth, async (req,res) => {
   if(!project)return res.status(404).json({error:"Project not found."});
   const storedDocFiles=db.prepare("SELECT stored_filename FROM project_documents WHERE project_id=? AND stored_filename IS NOT NULL AND TRIM(stored_filename)<>''").all(project.id).map(r=>r.stored_filename);
   const linkedAssessments=db.prepare("SELECT assessment_id FROM project_assessments WHERE project_id=?").all(project.id).map(r=>r.assessment_id);
+  for (const assessmentId of linkedAssessments) {
+    const base = (process.env.COMPLIANCE_API_URL || "http://127.0.0.1:8001").replace(/\/+$/, "");
+    const url = base + "/api/assessments/" + encodeURIComponent(assessmentId);
+    const headers = {"Content-Type": "application/json"};
+    if (process.env.COMPLIANCE_API_KEY) headers.Authorization = "Bearer " + process.env.COMPLIANCE_API_KEY;
+    try {
+      const current = await fetch(url, {headers, signal: AbortSignal.timeout(10000)});
+      if (current.status === 404) continue;
+      if (!current.ok) throw new Error("Assessment lookup failed");
+      const assessment = await current.json();
+      const response = await fetch(url, {
+        method: "DELETE", headers, signal: AbortSignal.timeout(30000),
+        body: JSON.stringify({expected_version: assessment.current_version, confirm_name: assessment.name})
+      });
+      if (response.status === 409) return res.status(409).json({error:"Checklist changed. Reload and confirm deletion again."});
+      if (!response.ok && response.status !== 404) throw new Error("Assessment deletion failed");
+    } catch {
+      return res.status(502).json({error:"Could not confirm checklist deletion. Project retained. Retry when the assessment service is available."});
+    }
+  }
   try{
     db.exec("BEGIN IMMEDIATE");
     db.prepare("DELETE FROM projects WHERE id=?").run(project.id);
@@ -2934,15 +3525,6 @@ app.delete("/api/projects/:projectId", requireAuth, async (req,res) => {
   for(const filename of [project.tor_stored_filename,...storedDocFiles]){
     if(!filename)continue;
     try{fs.unlinkSync(path.join(projectDocumentsDir,path.basename(filename)));}catch{}
-  }
-  if(linkedAssessments.length){
-    const base=(process.env.COMPLIANCE_API_URL||"http://127.0.0.1:8001").replace(/\/+$/,"");
-    const headers=process.env.COMPLIANCE_API_KEY?{Authorization:`Bearer ${process.env.COMPLIANCE_API_KEY}`}:{};
-    for(const assessmentId of linkedAssessments){
-      try{
-        await fetch(`${base}/api/assessments/${encodeURIComponent(assessmentId)}`,{method:"DELETE",headers,signal:AbortSignal.timeout(10000)});
-      }catch(error){console.warn("Failed to delete linked compliance assessment:",assessmentId,error?.message||error);}
-    }
   }
   logAction(req.user.id,"DELETE","project",project.id);
   res.json({ok:true,projectId:project.id});
@@ -2977,7 +3559,7 @@ app.post("/api/admin/roles", requireAuth, requireAdmin, (req,res) => {
   if (selected.some(p=>!valid.has(p))) return res.status(400).json({error:"One or more selected permissions are invalid."});
   if (selected.some(p=>["projects:manage_access","users:view","users:create","users:delete","roles:manage","audit:view"].includes(p))) return res.status(403).json({error:"Administrative permissions are reserved for system roles."});
   const slug=name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
-  if (!slug || ["admin","manager","user"].includes(slug)) return res.status(409).json({error:"That role name is reserved."});
+  if (!slug || ["admin","manager","user","reviewer"].includes(slug)) return res.status(409).json({error:"That role name is reserved."});
   try {
     db.exec("BEGIN IMMEDIATE");
     const result=db.prepare("INSERT INTO role_catalog(slug,name,description,is_system) VALUES(?,?,?,0)").run(slug,name,description.slice(0,240));
@@ -3001,6 +3583,7 @@ app.put("/api/admin/roles/:id", requireAuth, requireAdmin, (req,res) => {
   if(selected.some(p=>!valid.has(p))) return res.status(400).json({error:"One or more selected permissions are invalid."});
   if(selected.some(p=>["projects:manage_access","users:view","users:create","users:delete","roles:manage","audit:view"].includes(p))) return res.status(403).json({error:"Administrative permissions are reserved for system roles."});
   const slug=name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+  if (!slug || ["admin","manager","user","reviewer"].includes(slug)) return res.status(409).json({error:"That role name is reserved."});
   try{
     db.exec("BEGIN IMMEDIATE");
     db.prepare("UPDATE role_catalog SET name=?,slug=?,description=? WHERE id=?").run(name,slug,description.slice(0,240),id);
@@ -3053,7 +3636,15 @@ app.patch("/api/admin/users/:id/role", requireAuth, requireAdmin, (req,res) => {
   const roleSlug=String(req.body.role || "");
   const role=db.prepare("SELECT id,slug,name FROM role_catalog WHERE slug=?").get(roleSlug);
   if (!role || role.slug==="admin") return res.status(400).json({error:"Select a valid assignable role. Admin is reserved for the system administrator."});
-  db.prepare("INSERT INTO user_role_assignments(user_id,role_id) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET role_id=excluded.role_id").run(userId,role.id);
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    if (target.role !== role.slug) db.prepare("DELETE FROM user_page_access WHERE user_id=?").run(userId);
+    db.prepare("INSERT INTO user_role_assignments(user_id,role_id) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET role_id=excluded.role_id").run(userId,role.id);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
   logAction(req.user.id,"UPDATE_ROLE","user",String(userId));
   res.json({ok:true,user:getUser(userId)});
 });
@@ -3078,6 +3669,7 @@ app.delete("/api/admin/users/:id", requireAuth, requireAdmin, (req,res) => {
     db.exec("BEGIN IMMEDIATE");
     db.prepare("UPDATE projects SET created_by=NULL WHERE created_by=?").run(userId);
     db.prepare("UPDATE audit_log SET user_id=NULL WHERE user_id=?").run(userId);
+    db.prepare("UPDATE project_assessments SET created_by=NULL WHERE created_by=?").run(userId);
     db.prepare("DELETE FROM users WHERE id=?").run(userId);
     db.exec("COMMIT");
     if (avatarRow?.avatar_path) {
@@ -3116,9 +3708,18 @@ app.use((error,req,res,next)=>{
   console.error("API request failed:",error);
   if(res.headersSent)return next(error);
   const status=Number.isInteger(error.status)&&error.status>=400&&error.status<600?error.status:500;
-  res.status(status).json({error:status===413?"The uploaded workbook is too large. Choose an XLSX file under 13 MB.":status===400?"The request body could not be read. Please choose the workbook again.":"The server could not complete this request. Check the server log for details."});
+  const url = String(req.originalUrl || "");
+  const tooLargeMsg = url.includes("/manload/")
+    ? "The uploaded workbook is too large. Choose an XLSX file under 13 MB."
+    : url.includes("/api/audit/projects/")
+      ? "The uploaded Audit Report file is too large. Choose a .docx, .md, or .txt file under 25 MB."
+      : "The uploaded file is too large. Please choose a smaller file.";
+  const badBodyMsg = url.includes("/manload/")
+    ? "The request body could not be read. Please choose the workbook again."
+    : "The request body could not be read. Please choose the file again.";
+  res.status(status).json({ error: error.expose && status===409 ? error.message : status === 413 ? tooLargeMsg : status === 400 ? badBodyMsg : "The server could not complete this request. Check the server log for details." });
 });
-if (process.env.NODE_ENV === "production") {
+if (staticWeb) {
   app.use(express.static(path.join(__dirname, "dist"), {
     setHeaders(res, filePath) {
       if (path.basename(filePath) === "index.html") {

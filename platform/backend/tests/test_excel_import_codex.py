@@ -46,7 +46,8 @@ def test_import_codex_exported_standard_workbook_and_reject_stale(db, monkeypatc
     assert 'stale revision' in stale.value.detail
 
 
-def test_import_codex_exported_native_sc_workbook(db, monkeypatch):
+@pytest.mark.parametrize('pre_run', [True, False])
+def test_import_codex_exported_native_sc_workbook(db, monkeypatch, pre_run):
     from io import BytesIO
     from zipfile import ZipFile, ZIP_DEFLATED
     from openpyxl.utils import coordinate_to_tuple
@@ -98,12 +99,26 @@ def test_import_codex_exported_native_sc_workbook(db, monkeypatch):
             return finding(case)
 
     monkeypatch.setattr(codex_provider, 'CodexProvider', BatchCodex)
+    before_run = main.assessment_workbook(a['id'], db, header={'company':'Private client','team':'Lead auditor'})[1]
+    workbook=excel.read(before_run)
+    assert workbook['Scope']['B4'].value=='Private client'
+    assert workbook['Annex 5-8']['AD6'].value=='Lead auditor'
+    assert all(not workbook[ref['sheet']][f"{ref['answer']}{ref['row']}"].value for ref in refs.values())
+    workbook.close()
+    with ZipFile(BytesIO(before_run)) as archive:
+        assert b'absPath' not in archive.read('xl/workbook.xml')
     run = main.run_assessment(a['id'], RunInput(authorize_external=True), db)
     exported = agent_mode.export_run(db, a['id'], run['id'])
 
     first = all_controls[0]
     ref = refs[first['id']]
-    with ZipFile(BytesIO(exported)) as z:
+    if not pre_run:
+        unchanged = _upload(db, a['id'], exported)
+        assert unchanged['current_version'] == 2
+        assert unchanged['imported_count'] == 0
+        assert unchanged['imported_interviewees'] == {}
+        assert unchanged['answers'][first['id']]['text'] == 'Initial note'
+    with ZipFile(BytesIO(before_run if pre_run else exported)) as z:
         parts = {n: z.read(n) for n in z.namelist()}
     path = excel.sheet_path(parts, ref['sheet'])
     root = excel.xml(parts[path])
@@ -118,6 +133,7 @@ def test_import_codex_exported_native_sc_workbook(db, monkeypatch):
 
     updated = _upload(db, a['id'], edited)
     assert updated['current_version'] == 3
+    assert updated['answers'][all_controls[1]['id']]['text']=='Initial note'
     assert updated['answers'][first['id']]['text'] == 'Edited in Excel after Codex run'
 
     with pytest.raises(HTTPException) as stale:

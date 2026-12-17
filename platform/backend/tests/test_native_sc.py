@@ -28,8 +28,12 @@ def edit(data,sheet,ref,value):
 @pytest.fixture(scope='module')
 def setup():
     p=ROOT/'outputs/sc-audit-template'
-    template=(p/'sc-iso27001-audit-template.xlsx').read_bytes()
-    controls,mapping=excel.parse_standard(template,json.loads((p/'mapping.json').read_text()))
+    if (p/'sc-iso27001-audit-template.xlsx').exists():
+        template=(p/'sc-iso27001-audit-template.xlsx').read_bytes()
+        controls,mapping=excel.parse_standard(template,json.loads((p/'mapping.json').read_text()))
+    else:
+        template=native_sc.TEMPLATE.read_bytes()
+        controls,mapping=excel.parse_standard(template,{})
     mapping['export_profile']=native_sc.PROFILE
     answers={c['id']:{'status':'unanswered','text':''} for c in controls}
     questions=[{'control_id':'4.1','control_ids':['4.1'],'text':'Who reviews business changes?'}]
@@ -56,10 +60,19 @@ def test_original_tabs_styles_drawings_and_merged_layout_are_preserved(exported)
     assert after.sheetnames==[*native_sc.SHEETS,excel.META]
     assert after[excel.META].sheet_state=='veryHidden'
     for name in native_sc.SHEETS:
-        assert set(map(str,before[name].merged_cells.ranges))==set(map(str,after[name].merged_cells.ranges))
+        # Two legacy merged ranges hide independent Annex finding cells.
+        split = {'AA44:AA47','AA59:AA61'} if name=='Annex 5-8' else set()
+        assert set(map(str,before[name].merged_cells.ranges))-split==set(map(str,after[name].merged_cells.ranges))
+        if split:
+            from openpyxl.cell.cell import MergedCell
+            for row in [44,45,46,47,59,60,61]:
+                assert not isinstance(after[name][f'AA{row}'],MergedCell)
         assert [(k,v.width,v.hidden) for k,v in before[name].column_dimensions.items()]==[(k,v.width,v.hidden) for k,v in after[name].column_dimensions.items()]
     assert len(after['Scope']._images)==0
-    assert before['Clause 4-10']['AD20'].style_id==after['Clause 4-10']['AD20'].style_id
+    # Finding cells use a white, unlocked copy of the original formatting.
+    old, new = before['Clause 4-10']['AD20'], after['Clause 4-10']['AD20']
+    assert new._style.fontId == old._style.fontId and new._style.borderId == old._style.borderId
+    assert new.fill.fgColor.rgb == 'FFFFFFFF' and not new.protection.locked
     assert before['Annex 5-8']['AB21'].style_id==after['Annex 5-8']['AB21'].style_id
     before.close();after.close()
     with ZipFile(BytesIO(original)) as a,ZipFile(BytesIO(result)) as b:
@@ -76,7 +89,9 @@ def test_current_grade_marks_questions_answers_and_scope_replace_samples(exporte
     assert wb['Annex 5-8']['X21'].value=='OFI' and wb['Annex 5-8']['W21'].value in ('',None)
     r=native_sc.source()[1]['7.5.2'];assert wb[r['sheet']][f'AB{r["row"]}'].value=='N'
     assert wb['Annex 5-8']['Z115'].value=='M'
-    assert wb['Annex 5-8']['AB21'].value=='=literal answer'
+    assert wb['Annex 5-8']['AB21'].value in ('', None)
+    with ZipFile(BytesIO(data)) as archive:
+        assert all(b'=literal answer' not in archive.read(path) for path in archive.namelist())
     assert wb['Annex 5-8']['AB21'].data_type!='f'
     assert wb['Annex 5-8']['AA115'].value=='Actual finding'
     assert 'NC-Major' not in wb['Annex 5-8']['AA115'].value
@@ -228,11 +243,16 @@ def test_answer_department_mapping_is_used_by_original_excel_export(setup,monkey
         changed=deepcopy(answers);changed['A.5.2']['text']='IT and HR collaborate on these responsibilities'
         saved=main.save_answers(assessment.id,ReplaceAnswers(expected_version=1,answers=changed),db)
         assert saved['department_assignments']['A.5.2']['departments']==['IT','HR']
+        # Saving does not implicitly call a model. Mapping is a separate user action.
+        assert calls==[]
+        from app.schemas import AutoDepartmentsInput
+        main.auto_departments(assessment.id,AutoDepartmentsInput(expected_version=saved['current_version']),db)
         assert calls==[['A.5.2']]
         _,data=main.assessment_workbook(assessment.id,db)
         wb=excel.read(data)
         assert wb['Annex 5-8']['AC21'].value=='IT / HR'
-        assert wb['Annex 5-8']['AB21'].value==changed['A.5.2']['text']
+        assert wb['Annex 5-8']['AB21'].value in ('', None)
+        assert changed['A.5.2']['text'] not in wb['Annex 5-8']['AC21'].value
         wb.close()
     engine.dispose()
 
@@ -294,3 +314,35 @@ def test_exported_failure_explains_safe_error_code_without_showing_an_old_grade(
     assert wb['Clause 4-10']['Z20'].value in ('',None)
     assert wb['Clause 4-10']['Z20'].fill.patternType is None
     wb.close()
+
+def test_interviewee_round_trip_by_clause_and_annex(setup):
+    t,c,m,original,q,v=setup
+    a=deepcopy(original)
+    a['4.1']['interviewee']='QA Contact One'
+    a['A.5.2']['interviewee']='QA Contact Two'
+    data=excel.export(t,m,c,a,v)
+    wb=excel.read(data)
+    assert 'QA Contact One' in wb['Clause 4-10']['AF20'].value
+    assert 'QA Contact Two' in wb['Annex 5-8']['AC21'].value
+    wb.close()
+    assert native_sc.import_answers(data,c,v,a,data)==a
+
+
+def test_import_people_preserves_private_notes_and_ignores_unchanged_departments(setup, exported):
+    _, controls, mapping, _, _, manifest = setup
+    data, original, _ = exported
+    changed = edit(data, 'Clause 4-10', 'AF20', 'Ops contact')
+    changed = edit(changed, 'Annex 5-8', 'AC21', 'HR contact')
+    people = {}
+    answers = excel.import_answers(changed, mapping, controls, manifest, original,
+                                   expected_export=data, imported_interviewees=people)
+    assert answers == original
+    assert people == {'4.1': 'Ops contact', 'A.5.2': 'HR contact'}
+
+
+def test_annex_result_cannot_become_note(setup, exported):
+    _, controls, mapping, _, _, manifest = setup
+    data, original, _ = exported
+    changed = edit(data, 'Annex 5-8', 'AA21', 'Changed finding')
+    with pytest.raises(ValueError, match='Annex 5-8!AA21'):
+        excel.import_answers(changed, mapping, controls, manifest, original, expected_export=data)

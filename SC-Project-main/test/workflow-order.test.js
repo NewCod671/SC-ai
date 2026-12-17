@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {workflowOrder,workflowPagesWithDocumentSteps,nextDocumentWorkflowPage} from "../shared/workflow-order.js";
 import {projectDocumentCategories} from "../server/documents.js";
 test("document workflow follows reference numbering 1–10",()=>{
- assert.deepEqual(workflowOrder,["Manload","Proposal","Team Profile","Kick-off","Audit Plan","Audit Checklist","Close Meeting","Audit Report","CAR","Policy"]);
+ assert.deepEqual(workflowOrder,["Manload","Team Profile", "Proposal","Kick-off","Audit Plan","Audit Checklist","Close Meeting","Audit Report","CAR","Policy"]);
  assert.deepEqual(["audit_plan","checklist","close","audit_report","car","policy"].map(nextDocumentWorkflowPage),["Audit Checklist","Close Meeting","Audit Report","CAR","Policy",null]);
 });
 test("split document categories retain their existing permission boundaries",()=>{

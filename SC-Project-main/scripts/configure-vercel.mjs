@@ -13,7 +13,7 @@ const config = {
   framework: "vite",
   buildCommand: "npm run build",
   outputDirectory: "dist",
-  rewrites: [{ source: "/api/:path*", destination: origin.origin + "/api/:path*" }],
+  rewrites: [{ source: "/api/:path*", destination: origin.origin + "/api/:path*" }, { source: "/(.*)", destination: "/index.html" }],
 };
 writeFileSync(new URL("../vercel.json", import.meta.url), JSON.stringify(config, null, 2) + "\n");
 console.log("Vercel API destination:", origin.origin);

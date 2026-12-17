@@ -18,6 +18,11 @@ foreach ($port in @(8001,5180)) {
     finally { $socket.Dispose() }
 }
 New-Item -ItemType Directory -Path $logRoot -Force | Out-Null
+Push-Location -LiteralPath $webRoot
+try {
+    & npm.cmd run build
+    if ($LASTEXITCODE -ne 0) { throw 'SC web build failed.' }
+} finally { Pop-Location }
 $backend = Start-Process -FilePath $PythonExe -ArgumentList @('-m','uvicorn','app.main:app','--app-dir','backend','--host','127.0.0.1','--port','8001') -WorkingDirectory $platformRoot -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logRoot 'backend.log') -RedirectStandardError (Join-Path $logRoot 'backend-error.log') -PassThru
 try {
     $node = (Get-Command node).Source
@@ -25,7 +30,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Could not read the web configuration.' }
     $headers = @{}
     if ($key) { $headers.Authorization = "Bearer $key" }
-    $web = Start-Process -FilePath $node -ArgumentList 'server.js' -WorkingDirectory $webRoot -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logRoot 'web.log') -RedirectStandardError (Join-Path $logRoot 'web-error.log') -PassThru
+    $web = Start-Process -FilePath $node -ArgumentList 'server.js --static' -WorkingDirectory $webRoot -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logRoot 'web.log') -RedirectStandardError (Join-Path $logRoot 'web-error.log') -PassThru
     $ready = $false
     $deadline = [DateTime]::UtcNow.AddSeconds(30)
     while (-not $ready -and [DateTime]::UtcNow -lt $deadline) {

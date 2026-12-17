@@ -1,6 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assertColabLLMUrl, chat, embed, llmStatus, resolveLLMConfig } from "../server/llm/index.js";
+import { assertColabLLMUrl, chat, embed, llmStatus, planningChat, resolveLLMConfig } from "../server/llm/index.js";
+
+test("planning uses authenticated Colab even when the default provider is local", async () => {
+  const env = { LLM_PROVIDER: "local", LLM_BASE_URL: "https://planning.example.org", LLM_API_KEY: "test-key" };
+  const result = await planningChat({
+    env, messages: [{ role: "user", content: "Test" }],
+    fetchImpl: async (url, init) => {
+      assert.equal(url, env.LLM_BASE_URL + "/v1/chat/completions");
+      assert.equal(init.headers.Authorization, "Bearer test-key");
+      assert.equal(JSON.parse(init.body).async_job, true);
+      return Response.json({ choices: [{ message: { content: "OK" } }] });
+    }
+  });
+  assert.equal(result.text, "OK");
+  assert.throws(() => planningChat({ env: { ...env, LLM_API_KEY: "" } }), /Colab/);
+});
 
 test("resolveLLMConfig handles local LM Studio and Colab defaults", () => {
   const localCfg = resolveLLMConfig({
@@ -117,4 +132,72 @@ test("chat in colab mode parses SSE text/event-stream responses and normalizes u
   assert.equal(reply.text, "Streamed OK");
   assert.equal(reply.usage.input_tokens, 12);
   assert.equal(reply.usage.total_output_tokens, 4);
+});
+
+test("chat in colab mode handles 202 async job polling (running -> done and error)", async () => {
+  const calls = [];
+  let pollCount = 0;
+  const okFetch = async (url, init = {}) => {
+    calls.push({ url, method: init.method || "GET", headers: init.headers || {} });
+    if (url.endsWith("/v1/chat/completions")) {
+      return new Response(JSON.stringify({ job_id: "job-abc", status: "running" }), {
+        status: 202,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.endsWith("/v1/chat/jobs/job-abc")) {
+      pollCount += 1;
+      if (pollCount === 1) {
+        return new Response(JSON.stringify({ job_id: "job-abc", status: "running" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        });
+      }
+      return new Response(JSON.stringify({
+        job_id: "job-abc",
+        status: "done",
+        result: {
+          model: "Qwen/Qwen3.5-9B",
+          choices: [{ message: { content: "<think>ok</think>\nAsync Colab reply" } }],
+          usage: { prompt_tokens: 12, completion_tokens: 5, total_tokens: 17 }
+        }
+      }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    throw new Error(`Unexpected URL: ${url}`);
+  };
+
+  const reply = await chat({
+    messages: [{ role: "user", content: "Summarize CAR" }],
+    env: { LLM_PROVIDER: "colab", LLM_BASE_URL: "https://demo-tunnel.trycloudflare.com", LLM_API_KEY: "k" },
+    fetchImpl: okFetch
+  });
+  assert.equal(calls[0].headers["X-Async-Job"], "1");
+  assert.equal(calls[1].url, "https://demo-tunnel.trycloudflare.com/v1/chat/jobs/job-abc");
+  assert.equal(reply.text, "Async Colab reply");
+  assert.equal(reply.usage.input_tokens, 12);
+
+  const errFetch = async (url) => {
+    if (url.endsWith("/v1/chat/completions")) {
+      return new Response(JSON.stringify({ job_id: "job-err", status: "running" }), {
+        status: 202,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    return new Response(JSON.stringify({ job_id: "job-err", status: "error", error: "CUDA OOM" }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" }
+    });
+  };
+
+  await assert.rejects(
+    () => chat({
+      messages: [{ role: "user", content: "hi" }],
+      env: { LLM_PROVIDER: "colab", LLM_BASE_URL: "https://demo-tunnel.trycloudflare.com", LLM_API_KEY: "k" },
+      fetchImpl: errFetch
+    }),
+    /CUDA OOM/
+  );
 });

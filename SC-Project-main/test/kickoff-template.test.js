@@ -14,6 +14,7 @@ test("Kick-off preserves 16 source slides and replaces customer scope, schedule,
  assert.match(combined,/8 departments and 40 people/);assert.match(combined,/New staff/);
  assert.match(combined,/TEST-KICK/);assert.ok(z.file("ppt/media/kickoff-timeline.png"));assert.ok(z.file("ppt/media/kickoff-organization.png"));
  assert.equal(z.file("ppt/media/image11.emf"),null);assert.equal(z.file("ppt/media/image14.png"),null);
+ assert.match(await xml("ppt/slides/slide4.xml"),/>1 Day</);
  const deliverables=await xml("ppt/slides/slide11.xml");
  assert.match(deliverables,/Conditions of Delivery/);
  assert.match(deliverables,/Within 1 Day/);

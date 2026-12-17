@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowDownToLine, FileText, LoaderCircle } from "lucide-react";
-import { projectDownloadFilename } from "../shared/download-filenames.js";
+import { projectDownloadFilename, responseFilename } from "../shared/download-filenames.js";
 
 const types = {
   manload: [["manload","Manloading Plan & Tracking"]],
@@ -65,7 +65,7 @@ export default function ExampleTemplatePanel({ category, projectId }) {
     if (!response.headers.get("Content-Disposition")?.includes("attachment")) throw new Error("The server did not return an Office attachment.");
     const blob = await response.blob();
     if (!current()) return;
-    const url = URL.createObjectURL(blob), filename = response.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/i)?.[1]||projectDownloadFilename({id:projectId},type,template.extension);
+    const url = URL.createObjectURL(blob), filename = responseFilename(response)||projectDownloadFilename({id:projectId},type,template.extension);
     setFile({url,filename});
     const link=document.createElement("a");
     link.href=url;link.download=filename;
@@ -92,7 +92,8 @@ export default function ExampleTemplatePanel({ category, projectId }) {
         </select></label>
         <button className="secondary-button" type="button" onClick={open} disabled={busy||Boolean(template)}>{busy&&!template?<LoaderCircle className="spin" size={14}/>:null} Open template fields</button>
       </div>
-      {template&&<>
+      {template?.extension === "pdf" && <a className="secondary-button" href={endpoint + "?download=1"}>Download IACLOSE example (PDF)</a>}
+      {template && template.extension !== "pdf" && <>
         <label className="project-doc-field">Find highlighted text or cell<input type="search" value={query} onChange={event=>{setQuery(event.target.value);setVisibleCount(24);}}/></label>
         <div className="project-doc-fields-grid">
           {fields.slice(0,visibleCount).map(field=><div className="project-doc-field" key={field.id}>

@@ -51,6 +51,7 @@ def source():
                 if not question or cid in controls:
                     raise ValueError('Ambiguous original SC control')
                 controls[cid] = {'sheet':sheet,'row':row,'heading':heading,
+                    'sample_owner':str(ws[f'{owner}{row}'].value or '').strip(),
                     'requirement':heading+'\n\n'+question, 'question':'B','req':req,
                     'evidence':evidence,'marks':marks,'answer':answer,'result':result,'owner':owner}
         if len(controls)!=118 or sum(cid.startswith('A.') for cid in controls)!=93:
@@ -276,6 +277,7 @@ class Editor:
         _remove_sample_logo(self.parts)
         _prune_shared_strings(self.parts)
         _metadata(self.parts,manifest)
+        excel.drop_calc_chain(self.parts)
         out=BytesIO()
         with ZipFile(out,'w',ZIP_DEFLATED) as z:
             for name,data in self.parts.items():z.writestr(name,data)
@@ -289,12 +291,43 @@ def _remove_sample_logo(parts):
     root=excel.xml(parts[name])
     for anchor in list(root):
         if any(ET.QName(node).localname=='pic' for node in anchor.iter()):root.remove(anchor)
-    parts[name]=ET.tostring(root,encoding='utf-8',xml_declaration=True)
-    name='xl/drawings/_rels/drawing2.xml.rels'
-    root=excel.xml(parts[name])
-    for rel in list(root):
-        if rel.get('Type','').endswith('/image'):root.remove(rel)
-    parts[name]=ET.tostring(root,encoding='utf-8',xml_declaration=True)
+    if len(root) == 0:
+        parts.pop(name, None)
+        parts.pop('xl/drawings/_rels/drawing2.xml.rels', None)
+        types_path = '[Content_Types].xml'
+        if types_path in parts:
+            types = excel.xml(parts[types_path])
+            for node in list(types):
+                if node.get('PartName') == '/xl/drawings/drawing2.xml':
+                    types.remove(node)
+            parts[types_path] = ET.tostring(types, encoding='utf-8', xml_declaration=True)
+        rels_path = 'xl/worksheets/_rels/sheet2.xml.rels'
+        removed_ids = set()
+        if rels_path in parts:
+            rels = excel.xml(parts[rels_path])
+            for rel in list(rels):
+                if str(rel.get('Target', '')).endswith('drawing2.xml'):
+                    if rel.get('Id'):
+                        removed_ids.add(rel.get('Id'))
+                    rels.remove(rel)
+            if len(rels):
+                parts[rels_path] = ET.tostring(rels, encoding='utf-8', xml_declaration=True)
+            else:
+                parts.pop(rels_path, None)
+        sheet2_path = 'xl/worksheets/sheet2.xml'
+        if removed_ids and sheet2_path in parts:
+            sheet2 = excel.xml(parts[sheet2_path])
+            for node in list(sheet2):
+                if ET.QName(node).localname == 'drawing' and node.get(f'{{{excel.DOCREL}}}id') in removed_ids:
+                    sheet2.remove(node)
+            parts[sheet2_path] = ET.tostring(sheet2, encoding='utf-8', xml_declaration=True)
+    else:
+        parts[name]=ET.tostring(root,encoding='utf-8',xml_declaration=True)
+        rels_name='xl/drawings/_rels/drawing2.xml.rels'
+        root=excel.xml(parts[rels_name])
+        for rel in list(root):
+            if rel.get('Type','').endswith('/image'):root.remove(rel)
+        parts[rels_name]=ET.tostring(root,encoding='utf-8',xml_declaration=True)
     parts.pop('xl/media/image1.png',None)
 
 
@@ -322,6 +355,17 @@ def _prune_shared_strings(parts):
 
 def _metadata(parts,manifest):
     wb=excel.xml(parts['xl/workbook.xml']);sheets=wb.find(f'{{{excel.NS}}}sheets')
+    # Excel embeds the template author's local sync directory in AlternateContent.
+    for child in list(wb):
+        if any(node.tag.endswith('}absPath') for node in child.iter()):
+            wb.remove(child)
+    for part in ('docProps/core.xml','docProps/app.xml'):
+        if part in parts:
+            props=excel.xml(parts[part])
+            for node in props:
+                if node.tag.split('}')[-1] in {'creator','lastModifiedBy','Company','Manager','subject','description','title','keywords'}:
+                    node.text=''
+            parts[part]=ET.tostring(props,encoding='utf-8',xml_declaration=True)
     rels=excel.xml(parts['xl/_rels/workbook.xml.rels']);types=excel.xml(parts['[Content_Types].xml'])
     rid='rSCMeta';path='xl/worksheets/sc_meta.xml'
     if any(s.get('name')==excel.META for s in sheets):raise ValueError('Original SC template already has assessment metadata')
@@ -336,23 +380,30 @@ def _metadata(parts,manifest):
 
 
 def _context(editor,context,manifest):
-    company=context.get('company','')
-    teams='\n'.join(context.get('departments',[]))
-    policies='\n'.join(context.get('existing_policies',[]))
-    participants='\n'.join(label+': '+context[key] for label,key in [('Auditor','auditor'),('Observer','observer')] if context.get(key))
+    h=context.get('_header') or {}
     e=editor.put
-    e('Dashboard','B1','ISO/IEC 27001:2022 INTERNAL AUDIT DASHBOARD'+(' — '+company if company else ''))
-    e('Dashboard','B2','Assessment version: '+str(manifest.get('version','')))
-    for cell,value in {'B3':teams,'B4':company,'B5':'','B7':policies,'A8':'Auditor / Observer','B8':participants,'B9':''}.items(): e('Scope',cell,value)
+    company=h.get('company') or context.get('company') or ''
+    location='\n'.join(dict.fromkeys(filter(None,[company,h.get('location')])))
+    dates=h.get('dates','')
+    team=h.get('team','')
+    if '_header' not in context:
+        team='\n'.join(label+': '+context[key] for label,key in [('Auditor','auditor'),('Observer','observer')] if context.get(key))
+    standard=h.get('standard') or 'ISO/IEC 27001:2022'
+    e('Dashboard','B1','ISO/IEC 27001:2022 INTERNAL AUDIT DASHBOARD')
+    e('Dashboard','B2','Internal Audit Date: '+dates)
     e('Scope','A1','ISMS Internal Audit Checklist ISO/IEC 27001:2022')
-    for sheet,lead,year,dates in [('Clause 4-10','AG6','AQ2',['AO3','AQ3','AS3']),('Annex 5-8','AD6','AN2',['AL3','AN3','AP3'])]:
-        e(sheet,'F5',teams);e(sheet,'F6',company);e(sheet,'F7','');e(sheet,'F13',policies)
-        e(sheet,lead[:-1]+'5','Auditor / Observer')
-        e(sheet,lead,participants);e(sheet,year,'')
-        for cell in dates:e(sheet,cell,'')
-    e('Annex 5-8','AD6',participants,"'Clause 4-10'!AG6")
-    e('Clause 4-10','AE17','Answer / Internal Audit note')
-    e('Annex 5-8','AB17','Answer / Gap Remediation')
+    for i,value in enumerate([h.get('objective',''),h.get('scope',''),location,dates,standard,h.get('documents',''),team,h.get('auditee','')],2):
+        e('Scope','B'+str(i),value)
+    e('Scope','A8','Lead Auditor/Auditor')
+    year=re.search(r'\b20[0-9]{2}\b',dates)
+    for sheet,lead,yr,number,updated in [('Clause 4-10','AG','AQ2','AO2',['AO3','AQ3','AS3']),('Annex 5-8','AD','AN2','AL2',['AL3','AN3','AP3'])]:
+        for ref,value in {'F5':h.get('scope',''),'F6':location,'F7':dates,'F10':standard,'F13':h.get('documents',''),
+                          lead+'5':'Lead Auditor/Auditor',lead+'6':team,lead+'10':'Auditee',lead+'11':h.get('auditee',''),
+                          yr:year[0] if year else '',number:'-'}.items():
+            e(sheet,ref,value)
+        for cell in updated:e(sheet,cell,'')
+    e('Clause 4-10','AE17','Internal Audit note')
+    e('Annex 5-8','AB17','Gap Remediation')
     for sheet,cols,row in [('Clause 4-10',('Z','AA','AB','AC'),18),('Annex 5-8',('W','X','Y','Z'),18)]:
         for col,label in zip(cols,('C','OFI','N','M')):e(sheet,f'{col}{row}',label)
         for col,label in zip(cols,('C','OFI','N','M')):e(sheet,f'{col}{52 if sheet.startswith("Clause") else 116}',label)
@@ -361,7 +412,7 @@ def _context(editor,context,manifest):
         cols=('Z','AA','AB','AC') if sheet.startswith('Clause') else ('W','X','Y','Z')
         for row in range(19,end+1):
             for col in cols:e(sheet,f'{col}{row}','')
-        e(sheet,'A54' if sheet.startswith('Clause') else 'A118','C = Comply; OFI = Opportunity for Improvement; N = NC-Minor; M = NC-Major. Edit answers in the Answer column.')
+        e(sheet,'A54' if sheet.startswith('Clause') else 'A118','C = Comply; OFI = Opportunity for Improvement; N = NC-Minor; M = NC-Major.')
 
 
 def export(controls,answers,manifest,results=None,questions=None,stale=False,unreviewed_ids=None,failed_ids=None,department_overrides=None,context=None,failure_warnings=None):
@@ -374,6 +425,7 @@ def export(controls,answers,manifest,results=None,questions=None,stale=False,unr
     failures={cid:w['code'] for w in failure_warnings or [] for cid in w.get('control_ids',[])
               if isinstance(w.get('code'),str) and re.fullmatch(r'[a-z][a-z0-9_]{0,63}',w['code'])}
     grades={};result_cells={sheet:[] for sheet in SHEETS}
+    interviewees = ((context or {}).get('_header') or {}).get('interviewees') or {}
     for c in controls:
         cid=c['id'];r=refs[cid];sheet,row=r['sheet'],r['row']
         f=findings.get(cid) if not stale and cid not in unreviewed|failed else None
@@ -398,12 +450,20 @@ def export(controls,answers,manifest,results=None,questions=None,stale=False,unr
                     'response_schema_invalid':'response did not match the required format',
                     'evidence_reference_invalid':'response referenced an invalid evidence ID'}.get(code,'AI assessment did not complete')
             details=[f'Review incomplete: {reason}. Reassess to retry.']
+            if code=='control_coverage_invalid':
+                details.append('Error: control_coverage_invalid (รหัสข้อไม่ตรง)')
         else:
             details=['Not assessed.']
-        e(sheet,f'{r["answer"]}{row}',answers[cid]['text'])
+        # Keep interview notes private. Empty import cells preserve the saved text.
+        e(sheet,f'{r["answer"]}{row}','')
         e(sheet,f'{r["result"]}{row}','\n'.join(x for x in details if x))
         result_cells[sheet].append(f'{r["result"]}{row}')
-        e(sheet,f'{r["owner"]}{row}',(department_overrides or {}).get(cid,c['department']))
+        department = (department_overrides or {}).get(cid,c['department'])
+        # Older standards copied template contacts into the department field.
+        if department == r['sample_owner']:
+            department = ''
+        person_in_charge = interviewees.get(cid) or (answers.get(cid) or {}).get('interviewee') or department
+        e(sheet,f'{r["owner"]}{row}',person_in_charge)
         if cid in qs:e(sheet,f'B{row}',qs[cid])
         if grade in GRADES:e(sheet,f'{r["marks"][GRADES.index(grade)]}{row}',MARKS[GRADES.index(grade)])
     editor.expose_control_rows(refs)
@@ -411,7 +471,7 @@ def export(controls,answers,manifest,results=None,questions=None,stale=False,unr
         excel.white_cell_fills(editor.parts,root,result_cells[sheet],unlock=True)
         excel.unprotect_sheet(root)
     _dashboard(editor,refs,grades,stale)
-    editor.result_colors(refs,explicit_white=True,static_only=True)
+    editor.result_colors(refs)
     return editor.finish(manifest)
 
 
@@ -462,30 +522,57 @@ def _dashboard(editor,refs,grades,stale):
     e('Dashboard','P12',f'Assessed: {reviewed}/118 | Unreviewed: {118-reviewed} | Not applicable: {na}')
 
 
-def import_answers(data,controls,manifest,original_answers,expected_export):
+def import_answers(data, controls, manifest, original_answers, expected_export, imported_interviewees=None):
     if original_answers is None or expected_export is None:
         raise ValueError('Original SC import requires the current assessment export for validation')
-    refs=validate_controls(controls);wb=excel.read(data);expected=excel.read(expected_export)
+    refs = validate_controls(controls)
+    wb = excel.read(data)
+    expected = excel.read(expected_export)
     try:
-        if json.loads(wb[excel.META]['A1'].value)!=manifest or wb[excel.META]['B1'].value!=PROFILE:
-            raise ValueError('Workbook belongs to another assessment or stale revision')
-        if wb.sheetnames!=expected.sheetnames:raise ValueError('Original SC worksheets differ')
-        for name in ('Clause 4-10','Annex 5-8'):
-            if set(map(str,wb[name].merged_cells.ranges))!=set(map(str,expected[name].merged_cells.ranges)):
-                raise ValueError('Original SC merged layout cannot be changed')
-        answers={}
-        for c in controls:
-            cid=c['id'];ref=refs[cid];ws=wb[ref['sheet']];es=expected[ref['sheet']];row=ref['row']
-            for col in (ref['req'],ref['evidence'],ref['question'],ref['result'],ref['owner'],*ref['marks']):
-                a,b=ws[f'{col}{row}'],es[f'{col}{row}']
-                if a.data_type=='f' or (a.value or '')!=(b.value or ''):
-                    raise ValueError('Requirements, questions, departments and audit results cannot be edited; change only the Answer cells')
-            cell=ws[f'{ref["answer"]}{row}']
-            if cell.data_type=='f':raise ValueError('Answer cells must contain literal text, not formulas')
-            value='' if cell.value is None else str(cell.value)
-            answers[cid]=Answer(status=original_answers[cid]['status'],text=value).model_dump()
+        if excel.META not in wb.sheetnames or wb[excel.META]['B1'].value != PROFILE:
+            raise ValueError('Missing checklist metadata. Download a fresh export.')
+        if json.loads(wb[excel.META]['A1'].value) != manifest:
+            raise ValueError('Workbook belongs to another assessment or stale revision. Download a fresh export.')
+        if wb.sheetnames != expected.sheetnames:
+            raise ValueError('Original SC worksheets differ. Download a fresh export.')
+        for name in ('Clause 4-10', 'Annex 5-8'):
+            if set(wb[name].merged_cells.ranges) != set(expected[name].merged_cells.ranges):
+                raise ValueError(f'{name}: checklist layout changed. Download a fresh export.')
+
+        answers = dict(original_answers)
+        people = {}
+        for cid, ref in refs.items():
+            name, row = ref['sheet'], ref['row']
+            ws, baseline = wb[name], expected[name]
+            for col in (ref['req'], ref['evidence'], ref['question'], ref['result'], *ref['marks']):
+                addr = f'{col}{row}'
+                cell = ws[addr]
+                if cell.data_type == 'f' or _text(cell) != _text(baseline[addr]):
+                    raise ValueError(f'{name}!{addr} ({cid}) differs from the current checklist. '
+                                     'Download a fresh export and change only the Answer and Person in charge cells.')
+            for key, limit in (('answer', 20000), ('owner', 300)):
+                addr = f'{ref[key]}{row}'
+                cell = ws[addr]
+                value = _text(cell)
+                if cell.data_type in ('f', 'e'):
+                    raise ValueError(f'{name}!{addr}: enter literal text, not a formula or Excel error.')
+                if not value.strip() or value == _text(baseline[addr]):
+                    continue
+                if len(value) > limit:
+                    raise ValueError(f'{name}!{addr} exceeds {limit} characters.')
+                if key == 'owner':
+                    people[cid] = value.strip()
+                else:
+                    answers[cid] = Answer(**{**original_answers[cid], 'text': value}).model_dump()
+        if imported_interviewees is not None:
+            imported_interviewees.update(people)
         return answers
-    except (KeyError,TypeError,json.JSONDecodeError) as exc:
-        raise ValueError('Missing or invalid original SC assessment metadata') from exc
+    except (KeyError, TypeError, json.JSONDecodeError) as exc:
+        raise ValueError('Invalid original SC assessment metadata') from exc
     finally:
-        wb.close();expected.close()
+        wb.close()
+        expected.close()
+
+
+def _text(cell):
+    return '' if cell.value is None else str(cell.value).replace('\r\n', '\n').replace('\r', '\n')

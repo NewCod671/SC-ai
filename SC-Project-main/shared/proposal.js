@@ -12,3 +12,25 @@ export function proposalReadinessBlocker({hasManloadAccess,hasPlan,activityCount
   if(timelineIncomplete)return "Complete and save dates for every activity before creating a Proposal draft.";
   return "";
 }
+
+export function missingProposalFields(draft){
+  return (draft?.fields||[]).filter(f=>!String(f.value??"").trim()||
+    /\bto (?:be )?confirm(?:ed)?\b|\bTBC\b|\bTBD\b/i.test(f.value+" "+f.label));
+}
+export function scheduleMatches(draft,phases){
+  const tasks=draft.fields.filter(f=>f.id.startsWith("task-"));
+  if(!tasks.length || tasks.length!==phases.length)return false;
+  const remaining=new Map();
+  for(const p of phases){
+    const key=JSON.stringify([p.phase_code,p.phase_name,p.start_date,p.end_date]);
+    remaining.set(key,(remaining.get(key)||0)+1);
+  }
+  return tasks.every(f=>{
+    if(!f.startDate||!f.endDate)return false;
+    const key=JSON.stringify([f.label,f.activity,f.startDate,f.endDate]);
+    const count=remaining.get(key);
+    if(!count)return false;
+    remaining.set(key,count-1);
+    return true;
+  });
+}

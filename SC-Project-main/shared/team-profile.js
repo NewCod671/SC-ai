@@ -26,6 +26,7 @@ export function createTeamProfileDraft(profile = {}) {
   return {
     displayName: profile.display_name || "",
     title: profile.title || "",
+    responsibilities: profile.responsibilities || "",
     level: profile.level || "",
     workPhone: profile.work_phone || "",
     workEmail: profile.work_email || "",

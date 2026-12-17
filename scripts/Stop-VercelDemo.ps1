@@ -1,5 +1,7 @@
 [CmdletBinding(SupportsShouldProcess)]
-param()
+param(
+    [switch]$KeepTunnel
+)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -11,11 +13,11 @@ $targets = @()
 if (Test-Path -LiteralPath $servicesFile) {
     $services = Get-Content -LiteralPath $servicesFile -Raw | ConvertFrom-Json
     $targets += @{ Id = [int]$services.web; Name = 'Demo web'; Image = 'node.exe'; Command = '\bserver\.js\s*"?$'; Port = 5182 }
-    $python = Join-Path $root 'platform/.venv/Scripts/python.exe'
+    $python = [IO.Path]::GetFullPath((Join-Path $root 'platform/.venv/Scripts/python.exe'))
     $targets += @{ Id = [int]$services.backend; Name = 'Demo API'; Image = 'python.exe'; Command = [regex]::Escape($python) + '"?\s+-u -m uvicorn app\.main:app .*--port 8002\s*$'; Tree = $true }
 }
-if (Test-Path -LiteralPath $tunnelFile) {
-    $targets += @{ Id = [int](Get-Content -LiteralPath $tunnelFile -Raw); Name = 'Demo tunnel'; Image = 'cloudflared.exe'; Command = 'tunnel --url http://127\.0\.0\.1:5182\s' }
+if (-not $KeepTunnel -and (Test-Path -LiteralPath $tunnelFile)) {
+    $targets += @{ Id = [int](Get-Content -LiteralPath $tunnelFile -Raw); Name = 'Demo tunnel'; Image = @('cloudflared.exe','ssh.exe'); Command = '127\.0\.0\.1:5182' }
 }
 
 $found = $false
@@ -28,7 +30,8 @@ foreach ($target in $targets) {
         Get-NetTCPConnection -LocalPort $target.Port -State Listen -ErrorAction SilentlyContinue |
             Where-Object OwningProcess -eq $target.Id
     ).Count -gt 0
-    if ($process.Name -ne $target.Image -or $process.CommandLine -notmatch $target.Command -or -not $ownsPort) {
+    $imageList = @($target.Image)
+    if ($imageList -notcontains $process.Name -or $process.CommandLine -notmatch $target.Command -or -not $ownsPort) {
         Write-Warning "Skipped $($target.Name). PID $($target.Id) no longer matches the recorded Demo service."
         continue
     }

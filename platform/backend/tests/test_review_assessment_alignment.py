@@ -108,6 +108,7 @@ def test_pci_dss_standard_never_receives_iso27001_knowledge_examples_or_clause_r
     assert review_resp['question_coverage'][0]['status'] == 'covered'
     review_ctrl = review_observed['snapshot']['control']['control']
     assert 'standard_knowledge' not in review_ctrl
+    assert 'implementation_examples' not in review_ctrl
     assert 'standard_guidance' not in review_ctrl
     assert 'PCI-DSS 4.0.1' in review_observed['prompt']
     for forbidden in ('ISO/IEC 27001', 'ISO/IEC 27002', 'ISMS'):
@@ -304,6 +305,9 @@ def test_iso27001_review_note_and_codex_assessment_share_exact_inputs_and_clause
     assert rev_case['questions'] == ass_case['questions']
     assert any(q.get('source') == 'user' and 'support-ticket suppliers' in q['text'] for q in rev_case['questions'])
     assert rev_case['control']['standard_knowledge'] == ass_case['control']['standard_knowledge']
+    examples = rev_case['control']['implementation_examples']
+    assert 'Supplier due diligence' in examples
+    assert examples == ass_case['control']['implementation_examples']
     assert rev_case['control']['standard_guidance'] == ass_case['control']['standard_guidance']
     assert 'A.5.20' in rev_case['control']['standard_guidance']
     assert rev_case['standard'] == ass_case['standard']

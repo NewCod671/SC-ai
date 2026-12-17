@@ -10,7 +10,41 @@ function formatBytes(bytes) {
   return `${(size / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export default function ClauseReview({ controls, draft, busy, run, runIsCurrent, revision, processingMode, savedAnswers, evidence = [], onUploadEvidence, onDeleteEvidence, evidenceDownloadUrl, onAnswer, onReviewNote }) {
+export default function ClauseReview({ intervieweesUrl, refreshKey = 0, controls, draft, busy, run, runIsCurrent, revision, processingMode, savedAnswers, evidence = [], onUploadEvidence, onDeleteEvidence, evidenceDownloadUrl, onAnswer, onReviewNote }) {
+  const [people,setPeople]=useState(null);
+  const [nameStatus,setNameStatus]=useState({});
+  const [loadFailed,setLoadFailed]=useState(false);
+  const queue=useRef(Promise.resolve());
+  const edits=useRef(new Map());
+  const lastIntervieweeRef=useRef("");
+  useEffect(()=>{
+    setPeople(null);
+    setNameStatus({});
+    setLoadFailed(false);
+    lastIntervieweeRef.current="";
+    if(!intervieweesUrl)return;
+    let active=true;
+    fetch(intervieweesUrl,{cache:"no-store"}).then(res=>{
+      if(!res.ok)throw Error();
+      return res.json();
+    }).then(data=>{
+      if(!active)return;
+      setPeople(data);
+      const currentId = selected || controls[0]?.id;
+      if (currentId && data?.[currentId]) lastIntervieweeRef.current = String(data[currentId]);
+    }).catch(()=>{if(active)setLoadFailed(true)});
+    return ()=>{active=false};
+  },[intervieweesUrl, refreshKey]);
+  function saveNames(controlId,names){
+    const version=edits.current.get(controlId);
+    const status=value=>{if(version===edits.current.get(controlId))setNameStatus(prev=>({...prev,[controlId]:value}))};
+    status("Saving…");
+    queue.current=queue.current.then(async()=>{
+      const res=await fetch(intervieweesUrl,{method:"PUT",keepalive:true,headers:{"Content-Type":"application/json"},body:JSON.stringify({controlId,names})});
+      if(!res.ok)throw Error();
+      status("Saved");
+    }).catch(()=>status("Save failed"));
+  }
   const [selected, setSelected] = useState("");
   const [reviews, setReviews] = useState({});
   const [error, setError] = useState("");
@@ -66,11 +100,51 @@ export default function ClauseReview({ controls, draft, busy, run, runIsCurrent,
     cachedReview.processingMode === processingMode ? cachedReview.result : null;
   const finding = run?.results?.find(item => item.control_id === control?.id);
   const savedNote = control ? toAuditNotes({ [control.id]: savedAnswers?.[control.id] || {} })[control.id].text : "";
-  const historical = finding && (!runIsCurrent || note !== savedNote || (run.processing_mode || "codex") !== processingMode);
+  const historical = finding && (!runIsCurrent || note !== savedNote || (run.processing_mode || "standard") !== processingMode);
   const grade = { comply: "C", ofi: "OFI", nc_minor: "NC-Minor", nc_major: "NC-Major", needs_review: "Needs review", not_applicable: "N/A" }[finding?.audit?.category] || finding?.status || "Not assessed";
   const reviewDisagreesWithGrade = finding && !historical && grade !== "Needs review" &&
     review?.question_coverage?.some(topic => ["missing", "partial"].includes(topic.status));
-  function select(id) { setSelected(id); setError(""); setEvidenceError(""); setEditing(false); }
+  const pickerRef = useRef(null);
+  const pickerSearchRef = useRef(null);
+  const [pickerSearch, setPickerSearch] = useState("");
+  const pickerMatches = controls.filter(item=>{
+    const query = pickerSearch.trim().toLowerCase();
+    const id = item.id.toLowerCase();
+    return (id + " " + item.requirement.split("\n")[0].toLowerCase()).includes(query)
+      || id.replaceAll(".", "").includes(query.replaceAll(".", ""));
+  });
+  function pickControl(id) {
+    if (busy) return;
+    select(id);
+    pickerRef.current.open = false;
+    pickerRef.current.querySelector("summary").focus();
+  }
+  function select(id) {
+    const leavingId = control?.id;
+    if (intervieweesUrl && people && !loadFailed) {
+      if (leavingId && nameStatus[leavingId] === "Unsaved") {
+        saveNames(leavingId, people[leavingId] || "");
+      }
+      if (leavingId && Object.prototype.hasOwnProperty.call(people, leavingId)) {
+        lastIntervieweeRef.current = String(people[leavingId] || "");
+      }
+      if (id && id !== leavingId) {
+        const existing = String(people[id] || "").trim();
+        if (existing) {
+          lastIntervieweeRef.current = people[id];
+        } else if (lastIntervieweeRef.current.trim()) {
+          const carried = lastIntervieweeRef.current.trim();
+          edits.current.set(id, Symbol());
+          setPeople(prev => ({ ...prev, [id]: carried }));
+          saveNames(id, carried);
+        }
+      }
+    }
+    setSelected(id);
+    setError("");
+    setEvidenceError("");
+    setEditing(false);
+  }
   async function handleEvidenceFiles(event) {
     const files = event.target.files;
     if (!files?.length || !control || !onUploadEvidence) {
@@ -110,11 +184,36 @@ export default function ClauseReview({ controls, draft, busy, run, runIsCurrent,
     } catch (failure) { setError(failure.message); }
     finally { setChecking(false); }
   }
-  const previous = <button className="secondary-button" disabled={busy || index <= 0} onClick={() => select(controls[index - 1].id)}><ChevronLeft size={16}/>Previous clause</button>;
-  const next = <button className="primary-button" disabled={busy || index < 0 || index >= controls.length - 1} onClick={() => select(controls[index + 1].id)}>Next clause<ChevronRight size={16}/></button>;
+  const previous = <button type="button" className="secondary-button" disabled={busy || index <= 0} onClick={() => select(controls[index - 1].id)}><ChevronLeft size={16}/>Previous clause</button>;
+  const next = <button type="button" className="primary-button" disabled={busy || index < 0 || index >= controls.length - 1} onClick={() => select(controls[index + 1].id)}>Next clause<ChevronRight size={16}/></button>;
   return <section className="clause-review" aria-label="Audit notes by clause">
     <div className="clause-navigation">
-      <label className="audit-field">Clause / control<select aria-label="Select clause or control" disabled={busy} value={control?.id || ""} onChange={event => select(event.target.value)}>{controls.map(item => <option key={item.id} value={item.id}>{item.id} — {item.requirement.split("\n")[0]}</option>)}</select></label>
+      <details className="clause-picker" ref={pickerRef} onToggle={event=>{
+        if(event.currentTarget.open){setPickerSearch("");pickerSearchRef.current?.focus()}
+      }} onBlur={event=>{
+        if(!event.currentTarget.contains(event.relatedTarget))event.currentTarget.open=false;
+      }} onKeyDown={event=>{
+        if(event.key==="Escape"){
+          event.currentTarget.open=false;
+          event.currentTarget.querySelector("summary").focus();
+        }
+      }}>
+        <summary aria-disabled={busy} onClick={event=>{if(busy)event.preventDefault()}}>
+          {control ? control.id + " — " + control.requirement.split("\n")[0] : "Select clause or control"}
+        </summary>
+        <div className="clause-picker-menu">
+          <input ref={pickerSearchRef} aria-label="Search clauses and annex controls" placeholder="Search clauses and annex controls" value={pickerSearch}
+            onChange={event=>setPickerSearch(event.target.value)}
+            onKeyDown={event=>{if(event.key==="Enter" && pickerMatches.length){event.preventDefault();pickControl(pickerMatches[0].id)}}}/>
+          <div className="clause-picker-results">
+            {pickerMatches.map(item=><button key={item.id} type="button" disabled={busy}
+              aria-current={item.id===control?.id ? "true" : undefined} onClick={()=>pickControl(item.id)}>
+              <strong>{item.id}</strong> {item.requirement.split("\n")[0]}
+            </button>)}
+            {!pickerMatches.length && <p role="status">No matching clauses or controls.</p>}
+          </div>
+        </div>
+      </details>
       <span>{controls.length ? index + 1 : 0} / {controls.length}</span>
     </div>
     <div className="clause-workspace">
@@ -130,6 +229,18 @@ export default function ClauseReview({ controls, draft, busy, run, runIsCurrent,
     {!control ? <p>No controls match your search.</p> : <article className="clause-detail">
       <header className="clause-title"><div><small>CLAUSE / CONTROL {control.id}</small><h3>{control.requirement.split("\n")[0]}</h3></div><span className="clause-grade">{historical ? `Previous: ${grade}` : grade}</span></header>
       <details className="clause-requirement"><summary>Standard reference</summary><p>{control.requirement}</p></details>
+      {intervieweesUrl && <div style={{marginBlock:"14px"}}>
+        <label className="audit-field">Client interviewee(s)
+          <input key={control.id} type="text" maxLength={300} autoComplete="off" disabled={!people || busy}
+            placeholder="Name, role · separate multiple people with a semicolon"
+            value={people?.[control.id]||""}
+            onChange={event=>{const value=event.target.value;lastIntervieweeRef.current=value;edits.current.set(control.id,Symbol());setPeople(prev=>({...prev,[control.id]:value}));setNameStatus(prev=>({...prev,[control.id]:"Unsaved"}))}}
+            onKeyDown={event=>{if(event.key==="Enter")event.currentTarget.blur()}}
+            onBlur={event=>{if(nameStatus[control.id]==="Unsaved")saveNames(control.id,event.target.value)}}/>
+        </label>
+        <small role="status">{loadFailed?"Unable to load interviewees. Reload the page.":"Private · excluded from AI · "+(nameStatus[control.id]||"Saves automatically")}</small>
+        {Object.keys(nameStatus).filter(id=>nameStatus[id]==="Save failed").map(id=><button key={id} type="button" className="secondary-button" onClick={()=>saveNames(id,people[id])}>Retry saving {id}</button>)}
+      </div>}
       <div className="clause-note-header">
         <label className="audit-field clause-note-label" htmlFor={`audit-note-${control.id}`}>Audit note</label>
         <label className="md-toggle" title="Render and type Audit Note as Markdown (.md)">

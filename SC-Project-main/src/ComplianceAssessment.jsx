@@ -1,5 +1,8 @@
+import { responseFilename } from "../shared/download-filenames.js";
+import { assessmentResult } from "../shared/assessment-result.js";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, Download, FileUp, LoaderCircle, Play, Save, Search, ShieldCheck, Square, Upload } from "lucide-react";
+import { useConfirmation } from "./AppDialog.jsx";
 import "./compliance-assessment.css";
 import ClauseReview from "./ClauseReview.jsx";
 import ExcelPreview from "./ExcelPreview.jsx";
@@ -16,6 +19,7 @@ async function api(path, options = {}) {
 }
 
 export default function ComplianceAssessment({ projects = [], initialProjectId = "", onProjectChange }) {
+  const confirm = useConfirmation();
   const [standards, setStandards] = useState([]);
   const [availableProjects, setAvailableProjects] = useState(projects);
   const [projectId, setProjectId] = useState(initialProjectId || "");
@@ -23,11 +27,11 @@ export default function ComplianceAssessment({ projects = [], initialProjectId =
   const [assessment, setAssessment] = useState(null);
   const [assessmentRun, setAssessmentRun] = useState(null);
   const [standardId, setStandardId] = useState("");
-  const [businessType, setBusinessType] = useState("");
   const [departments, setDepartments] = useState("");
   const [auditor, setAuditor] = useState("");
+  const [teamAuditors, setTeamAuditors] = useState([]);
   const [observer, setObserver] = useState("");
-  const [processingMode, setProcessingMode] = useState("codex");
+  const processingMode = "codex";
   const [draft, setDraft] = useState({});
   const [evidence, setEvidence] = useState([]);
   const [filter, setFilter] = useState("");
@@ -38,6 +42,7 @@ export default function ComplianceAssessment({ projects = [], initialProjectId =
   const [file, setFile] = useState(null);
   const [standardName, setStandardName] = useState("");
   const [standardVersion, setStandardVersion] = useState("");
+  const [intervieweesRefreshKey, setIntervieweesRefreshKey] = useState(0);
   const importInputRef = useRef(null);
 
   const project = availableProjects.find(item => item.id === projectId);
@@ -48,10 +53,15 @@ export default function ComplianceAssessment({ projects = [], initialProjectId =
   }), [assessment, filter, draft]);
 
   useEffect(() => {
-    Promise.all([api("/api/compliance/standards"),api("/api/compliance/projects")]).then(([items,data])=>{
+    Promise.all([
+      api("/api/compliance/standards"),
+      api("/api/compliance/projects"),
+      api("/api/compliance/auditors").catch(() => ({ auditors: [] }))
+    ]).then(([items,data,auditorData])=>{
       const nextProjects = data.projects || [];
       setStandards(Array.isArray(items) ? items : []);
       setAvailableProjects(nextProjects);
+      setTeamAuditors(Array.isArray(auditorData?.auditors) ? auditorData.auditors : []);
       setProjectId(current => {
         const candidate = current || initialProjectId;
         return candidate && nextProjects.some(p => p.id === candidate) ? candidate : "";
@@ -72,11 +82,15 @@ export default function ComplianceAssessment({ projects = [], initialProjectId =
       const value = data.assessment;
       setAssessment(value);
       if (value) {
-        setDraft(toAuditNotes(value.answers || {})); setProcessingMode("codex");
-        api(`${endpoint}/assessment/${value.id}/runs`).then(runs => { if (active) setAssessmentRun(runs.at(-1) || null); }).catch(() => { if (active) setError("Could not load assessment results."); });
+        setDraft(toAuditNotes(value.answers || {}));
+        api(`${endpoint}/assessment/${value.id}/runs`).then(runs => { if (active) setAssessmentRun(assessmentResult(runs, { ...value, processing_mode: processingMode }, true)); }).catch(() => { if (active) setError("Could not load assessment results."); });
         api(`${endpoint}/assessment/${value.id}/evidence`).then(items => { if (active) setEvidence(Array.isArray(items) ? items : []); }).catch(() => { if (active) setEvidence([]); });
       }
-      else setNotice("No assessment is linked to this project. Select a standard to create an audit checklist.");
+      else {
+        setDepartments(data.defaults?.departments || "");
+        setAuditor(data.defaults?.auditor || "");
+        setNotice("No assessment is linked to this project. Select a standard to create an audit checklist.");
+      }
     }).catch(e => { if (active) setError(e.message); });
     return () => { active = false; };
   }, [projectId]);
@@ -88,10 +102,10 @@ export default function ComplianceAssessment({ projects = [], initialProjectId =
       const result = await api(`${endpoint}/assessment`, { method: "POST", body: JSON.stringify({
         name: `${project.name} · ${selected?.name || "Compliance assessment"}`,
         standard_id: standardId,
-        context: { company: project.client, business_type: businessType.trim(), departments: departments.split(",").map(x => x.trim()).filter(Boolean), auditor: auditor.trim(), observer: observer.trim(), question_language: "en" },
+        context: { company: project.client, business_type: project.service_name || project.name || "General", departments: departments.split(",").map(x => x.trim()).filter(Boolean), auditor: auditor.trim(), observer: observer.trim(), question_language: "en" },
         question_provider: "checklist"
       }) });
-      setAssessment(result.assessment); setDraft(toAuditNotes(result.assessment.answers || {})); setEvidence([]); setProcessingMode("codex"); setAssessmentRun(null); setNotice("Assessment created from the checklist.");
+      setAssessment(result.assessment); setDraft(toAuditNotes(result.assessment.answers || {})); setEvidence([]); setAssessmentRun(null); setNotice("Assessment created from the checklist.");
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
@@ -104,11 +118,27 @@ export default function ComplianceAssessment({ projects = [], initialProjectId =
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
+  const permissions = useRef(new Set());
+  async function authorizeProcessing() {
+    const key = "sc-ai-consent:" + assessment.id + ":" + processingMode;
+    if (permissions.current.has(key)) return true;
+    const provider = "Codex";
+    const ok = await confirm({
+      title: `Allow ${provider} AI processing?`,
+      description: `Allow ${provider} to process this project's audit notes and related information while this checklist is open?`,
+      confirmLabel: `Allow ${provider}`
+    });
+    if (!ok) return false;
+    permissions.current.add(key);
+    return true;
+  }
   async function reviewNote(controlId, text) {
+    const authorized = await authorizeProcessing();
+    if (!authorized) throw new Error("AI processing cancelled.");
     setBusy(true); setError("");
     try {
       return await api(`${endpoint}/assessment/${assessment.id}/review-note`, {
-        method: "POST", body: JSON.stringify({ expected_version: assessment.current_version, control_id: controlId, text, processing_mode: processingMode, authorize_external: true })
+        method: "POST", body: JSON.stringify({ expected_version: assessment.current_version, control_id: controlId, text, processing_mode: processingMode, authorize_external: authorized })
       });
     }
     finally {setBusy(false);}
@@ -141,6 +171,8 @@ export default function ComplianceAssessment({ projects = [], initialProjectId =
   }
   async function runAssessment(fullReassessment = false) {
     if (!assessment) return;
+    const authorized = await authorizeProcessing();
+    if (!authorized) return;
     setBusy(true); setError(""); setNotice("");
     let jobId = "";
     try {
@@ -150,18 +182,18 @@ export default function ComplianceAssessment({ projects = [], initialProjectId =
       if (dirty && latest.current_version !== assessment.current_version) {
         throw new Error("A newer version was saved while you were editing. Your draft is still here. Copy your edits before reopening the project.");
       }
-      const modeSaved = await api(`${endpoint}/assessment/${assessment.id}/processing-mode`, { method: "PUT", body: JSON.stringify({ expected_version: latest.current_version, mode: processingMode }) });
+      const modeSaved = latest.processing_mode === processingMode ? latest : await api(`${endpoint}/assessment/${assessment.id}/processing-mode`, { method: "PUT", body: JSON.stringify({ expected_version: latest.current_version, mode: processingMode }) });
       const saved = dirty
         ? await api(`${endpoint}/assessment/${assessment.id}/answers`, { method: "PUT", body: JSON.stringify({ expected_version: modeSaved.current_version, answers: draft }) })
         : modeSaved;
       setAssessment(saved); setDraft(toAuditNotes(saved.answers || {}));
       const job = await api(`${endpoint}/assessment/${assessment.id}/run-jobs`, { method: "POST", body: "{}" }); jobId = job.id;
       setProgress({ id: jobId, status: "pending", completed: 0, total: 0 });
-      await api(`${endpoint}/assessment/${assessment.id}/runs`, { method: "POST", body: JSON.stringify({ job_id: jobId, expected_version: saved.current_version, processing_mode: processingMode, authorize_external: true, full_reassessment: fullReassessment }) });
+      await api(`${endpoint}/assessment/${assessment.id}/runs`, { method: "POST", body: JSON.stringify({ job_id: jobId, expected_version: saved.current_version, processing_mode: processingMode, authorize_external: authorized, full_reassessment: fullReassessment }) });
       await waitForAssessment({ getState:()=>api(`/api/compliance/projects/${encodeURIComponent(projectId)}/jobs/${jobId}`), onProgress:setProgress });
       const refreshed = await api(`${endpoint}/assessment`);
       setAssessment(refreshed.assessment); setDraft(toAuditNotes(refreshed.assessment?.answers || saved.answers));
-      const runs=await api(`${endpoint}/assessment/${assessment.id}/runs`);setAssessmentRun(runs.at(-1)||null);setNotice("Assessment completed.");
+      const runs=await api(`${endpoint}/assessment/${assessment.id}/runs`);setAssessmentRun(assessmentResult(runs, { ...(refreshed.assessment || saved), processing_mode: processingMode }, true));setNotice("Assessment completed.");
     } catch (e) { setError(e.message); }
     finally { setBusy(false); setProgress(null); }
   }
@@ -174,7 +206,7 @@ export default function ComplianceAssessment({ projects = [], initialProjectId =
     event.preventDefault(); if (!file) return;
     setBusy(true); setError("");
     try {
-      await api("/api/compliance/standards/import", { method: "POST", body: await file.arrayBuffer(), headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "X-Standard-Name": standardName, "X-Standard-Version": standardVersion } });
+      await api("/api/compliance/standards/import", { method: "POST", body: await file.arrayBuffer(), headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "X-Standard-Name": encodeURIComponent(standardName), "X-Standard-Version": encodeURIComponent(standardVersion) } });
       setStandards(await api("/api/compliance/standards")); setFile(null); setNotice("Checklist imported.");
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
@@ -192,8 +224,8 @@ export default function ComplianceAssessment({ projects = [], initialProjectId =
       const response=await fetch(`${endpoint}/assessment/${assessment.id}/${path}`,{credentials:"same-origin"});
       if(!response.ok){const detail=await response.json().catch(()=>({}));throw new Error(detail.detail || detail.error || "Excel export failed.");}
       const url=URL.createObjectURL(await response.blob());const link=document.createElement("a");
-      link.href=url;link.download=`audit-checklist-${assessment.id}-v${saved.current_version}.xlsx`;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
-      setNotice("Excel exported with saved answers. Current assessment findings are included when available.");
+      link.href=url;link.download=responseFilename(response) || "6.1 IAChecklist-V1.xlsx";document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+      setNotice("Excel exported. Current assessment findings are included when available.");
     }catch(error){setError(error.message);}finally{setBusy(false);}
   }
   async function importWorkbook(event) {
@@ -209,11 +241,18 @@ export default function ComplianceAssessment({ projects = [], initialProjectId =
       });
       setAssessment(result);
       setDraft(toAuditNotes(result.answers || {}));
-      setNotice(`Excel answers imported (Version ${result.current_version}). Run Assess notes to refresh findings.`);
+      setIntervieweesRefreshKey(k => k + 1);
+      const noteCount = Number(result.imported_count || 0);
+      const peopleCount = Object.keys(result.imported_interviewees || {}).length;
+      if (noteCount === 0 && peopleCount === 0) {
+        setNotice(`Excel imported (Version ${result.current_version}), but 0 new notes or Person in charge values were detected. Enter notes in AE (Clause 4-10) or AB (Annex 5-8), and Person in charge in AF or AC. Blank cells keep saved values.`);
+      } else {
+        setNotice(`Excel imported (Version ${result.current_version}): ${noteCount} note(s) updated, ${peopleCount} Person in charge row(s) synced. Run Assess notes to refresh findings.`);
+      }
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
-  const run = assessmentRun && !assessmentRun.stale && assessmentRun.revision === assessment?.current_version ? assessmentRun : null;
+  const run = assessmentRun && (assessmentRun.processing_mode || "standard") === processingMode && !assessmentRun.stale && assessmentRun.revision === assessment?.current_version ? assessmentRun : null;
   const plan = run?.analysis_plan;
   const failedControls = plan?.failed_control_ids || [];
   const grade = item => ({comply:"C",ofi:"OFI",nc_minor:"NC-Minor",nc_major:"NC-Major",needs_review:"Needs review",not_applicable:"N/A"}[item.audit?.category] || item.audit?.grade || item.status || "Not assessed");
@@ -228,12 +267,16 @@ export default function ComplianceAssessment({ projects = [], initialProjectId =
         <label className="audit-field">Project<select disabled={busy} value={projectId} onChange={e=>{setProjectId(e.target.value);onProjectChange?.(e.target.value);}}><option value="">Select a project</option>{availableProjects.map(p=><option key={p.id} value={p.id}>{p.name} · {p.client}</option>)}</select></label>
         {assessment ? <div className="audit-field"><span>Standard</span><strong>{assessment.standard_name} · {assessment.standard_version}</strong></div> : <label className="audit-field">Standard<select value={standardId} onChange={e=>setStandardId(e.target.value)}><option value="">Select a standard</option>{standards.map(s=><option key={s.id} value={s.id}>{s.name} · {s.version} ({s.controls?.length || 0} controls)</option>)}</select></label>}
       </div>
+      {project && <details open={!standards.length}><summary>Import Excel checklist</summary><form className="panel" onSubmit={importStandard}><div className="panel-heading"><div><h3>Import Excel checklist</h3><p>Your checklist is stored in this workspace.</p></div></div><div className="audit-grid three"><label className="audit-field">Standard name<input required value={standardName} onChange={e=>setStandardName(e.target.value)} placeholder="ISO/IEC 27001"/></label><label className="audit-field">Version<input required value={standardVersion} onChange={e=>setStandardVersion(e.target.value)} placeholder="2022"/></label><label className="audit-field">Excel file (.xlsx)<input required type="file" accept=".xlsx" onChange={e=>setFile(e.target.files?.[0] || null)}/></label></div><button className="primary-button" disabled={busy || !file}><Upload size={15}/>Import checklist</button></form></details>}
       {!assessment && project && <>
-        {!standards.length && <form className="panel" onSubmit={importStandard}><div className="panel-heading"><div><h3>Import Excel checklist</h3><p>Your checklist is stored in this workspace.</p></div></div><div className="audit-grid three"><label className="audit-field">Standard name<input required value={standardName} onChange={e=>setStandardName(e.target.value)} placeholder="ISO/IEC 27001"/></label><label className="audit-field">Version<input required value={standardVersion} onChange={e=>setStandardVersion(e.target.value)} placeholder="2022"/></label><label className="audit-field">Excel file (.xlsx)<input required type="file" accept=".xlsx" onChange={e=>setFile(e.target.files?.[0] || null)}/></label></div><button className="primary-button" disabled={busy || !file}><Upload size={15}/>Import checklist</button></form>}
         {standards.length>0 && <form onSubmit={createAssessment} className="audit-grid three">
-          <label className="audit-field">Business type<input required value={businessType} onChange={e=>setBusinessType(e.target.value)} placeholder="Enter the client’s business type"/></label>
           <label className="audit-field">Departments (comma separated)<input required value={departments} onChange={e=>setDepartments(e.target.value)} placeholder="Departments in scope"/></label>
-          <label className="audit-field">Auditor<input value={auditor} onChange={e=>setAuditor(e.target.value)}/></label>
+          <label className="audit-field">Auditor
+            <select disabled={busy} value={auditor} onChange={e => setAuditor(e.target.value)}>
+              <option value="">{teamAuditors.length ? "Select auditor from Team Profile" : "No Team Profiles available"}</option>
+              {teamAuditors.map(p => <option key={p.id} value={p.display_name}>{p.display_name}{p.title ? ` · ${p.title}` : ""}</option>)}
+            </select>
+          </label>
           <label className="audit-field">Observer<input value={observer} onChange={e=>setObserver(e.target.value)}/></label>
           <button className="primary-button" disabled={busy || !standardId}><FileUp size={15}/>Create assessment</button>
         </form>}
@@ -253,7 +296,7 @@ export default function ComplianceAssessment({ projects = [], initialProjectId =
 
         <div className="compliance-filter"><Search size={15}/><input value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Search clauses or audit notes"/></div>
         {previewOpen && <ExcelPreview load={api} key={`${assessment.id}:${assessment.current_version}`} url={`${endpoint}/assessment/${assessment.id}/${run?.processing_mode === "codex" ? `agent-runs/${encodeURIComponent(run.id)}/preview` : "preview"}`} onClose={() => setPreviewOpen(false)}/>}
-        <ClauseReview key={assessment.id} controls={controls} draft={draft} busy={busy} run={assessmentRun} runIsCurrent={Boolean(run)} revision={assessment.current_version} processingMode={processingMode} savedAnswers={assessment.answers} evidence={evidence} onUploadEvidence={uploadEvidence} onDeleteEvidence={deleteEvidence} evidenceDownloadUrl={evidenceDownloadUrl} onReviewNote={reviewNote} onAnswer={(id, text) => { setDraft(current => ({...current, [id]: {...(current[id] || {status:"unanswered"}), text}})); }}/>
+        <ClauseReview intervieweesUrl={endpoint + "/assessment/" + assessment.id + "/interviewees"} refreshKey={intervieweesRefreshKey} key={assessment.id} controls={controls} draft={draft} busy={busy} run={assessmentRun} runIsCurrent={Boolean(run)} revision={assessment.current_version} processingMode={processingMode} savedAnswers={assessment.answers} evidence={evidence} onUploadEvidence={uploadEvidence} onDeleteEvidence={deleteEvidence} evidenceDownloadUrl={evidenceDownloadUrl} onReviewNote={reviewNote} onAnswer={(id, text) => { setDraft(current => ({...current, [id]: {...(current[id] || {status:"unanswered"}), text}})); }}/>
       </section>
     </>}
   </section>;

@@ -1,4 +1,8 @@
+import os
 import pytest
+
+os.environ["SC_SKIP_ENV_FILE"] = "1"
+os.environ.setdefault("DATABASE_URL", "sqlite://")
 
 
 @pytest.fixture(autouse=True)

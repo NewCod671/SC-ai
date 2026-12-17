@@ -104,7 +104,7 @@ export function getProjectDossier(db, projectId) {
     if (!provenance[row.field_path]) provenance[row.field_path] = {
       status: row.status, sourceType: row.source_type, sourceRef: row.source_ref,
       quote: row.quote, confidence: row.confidence, actorUserId: row.actor_user_id,
-      updatedAt: row.created_at, valueHash: row.value_hash,
+      updatedAt: row.created_at.replace(" ", "T").replace(/(T\d{2}:\d{2}:\d{2})$/, "$1Z"), valueHash: row.value_hash,
     };
   }
   return {
@@ -140,7 +140,7 @@ export function patchProjectDossier(db, { projectId, fields, actorUserId } = {})
     let clientId = db.prepare("SELECT client_id FROM engagements WHERE project_id=?").get(project.id)?.client_id ?? null;
     const clientFields = normalized.filter(item => item.table === "clients");
     if (clientFields.length && !clientId) {
-      const result = db.prepare("INSERT INTO clients DEFAULT VALUES").run();
+      const result = db.prepare("INSERT INTO clients(created_by,updated_by) VALUES(?,?)").run(actorUserId || null, actorUserId || null);
       clientId = Number(result.lastInsertRowid);
     }
     db.prepare("INSERT INTO engagements(project_id,client_id) VALUES(?,?) ON CONFLICT(project_id) DO NOTHING").run(project.id, clientId);
@@ -148,14 +148,17 @@ export function patchProjectDossier(db, { projectId, fields, actorUserId } = {})
 
     for (const item of normalized) {
       const targetId = item.table === "clients" ? clientId : project.id;
-      const whereColumn = item.table === "clients" ? "id" : "project_id";
-      db.prepare(`UPDATE ${item.table} SET ${item.column}=?,updated_at=CURRENT_TIMESTAMP WHERE ${whereColumn}=?`).run(item.value, targetId);
+      if (item.table === "clients") {
+        db.prepare(`UPDATE clients SET ${item.column}=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`).run(item.value, actorUserId || null, targetId);
+      } else {
+        db.prepare(`UPDATE engagements SET ${item.column}=?,updated_at=CURRENT_TIMESTAMP WHERE project_id=?`).run(item.value, targetId);
+      }
       const valueJson = JSON.stringify(valueForProvenance(item.field, item.value));
       const valueHash = createHash("sha256").update(valueJson).digest("hex");
       db.prepare(`
         INSERT INTO field_provenance(project_id,entity_type,entity_id,field_path,value_json,value_hash,status,source_type,source_ref,quote,confidence,actor_user_id)
-        VALUES(?,?,?,?,?,?,'entered','user','manual','',NULL,?)
-      `).run(project.id, item.table === "clients" ? "client" : "engagement", String(targetId), item.fieldPath, valueJson, valueHash, Number(actorUserId) || null);
+        VALUES(?,?,?,?,?,?,?,'user','manual','',NULL,?)
+      `).run(project.id, item.table === "clients" ? "client" : "engagement", String(targetId), item.fieldPath, valueJson, valueHash, ["null",'""',"[]"].includes(valueJson) ? "empty" : "entered", Number(actorUserId) || null);
     }
     db.exec("COMMIT");
   } catch (error) {

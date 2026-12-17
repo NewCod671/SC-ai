@@ -112,6 +112,21 @@ def run_stale(db, a, run):
 def standard_json(s):
     return {'id': s.id, 'name': s.name, 'version': s.version, 'controls': s.controls, 'mapping': s.mapping, 'changes': s.changes}
 
+def current_agent_result(db, assessment):
+    if agent_mode.mode(db, assessment.id) != 'codex':
+        return None
+    query = select(AgentRun).where(
+        AgentRun.assessment_id == assessment.id,
+        AgentRun.revision == assessment.current_version,
+        AgentRun.status.in_(['completed', 'completed_with_warnings'])
+    ).order_by(AgentRun.created_at.desc(), AgentRun.id.desc())
+    for row in db.scalars(query):
+        result = agent_mode.run_json(db, assessment, row)
+        if not result['stale']:
+            return result
+    return None
+
+
 def assessment_json(db, a):
     s = obj(db, Standard, a.standard_id)
     history = db.scalars(select(Run).where(Run.assessment_id == a.id).order_by(Run.created_at.desc(), Run.id.desc())).all()
@@ -125,6 +140,11 @@ def assessment_json(db, a):
                       'analysis_plan': latest.skill.get('assessment_plan'),
                       'status': 'stale' if result['stale'] else result['summary']['status'],
                       'stale': result['stale'], 'summary': result['summary']}
+    if agent_mode.mode(db, a.id) == 'codex':
+        agent = current_agent_result(db, a)
+        evaluation = ({'run_id': agent['id'], 'provider': agent['provider'], 'usage': agent.get('usage'),
+                       'analysis_plan': agent['analysis_plan'], 'status': agent['status'],
+                       'stale': False, 'summary': agent['summary']} if agent else None)
     creation = db.scalar(select(Audit).where(Audit.entity_id == a.id, Audit.action == 'assessment.create').order_by(Audit.created_at.desc()))
     routing = departments.assignments(s.controls, a.context, a.questions, current(db,a).answers)
     if latest:
@@ -342,7 +362,8 @@ def _create_assessment(body, db):
     else:
         p = ai_call(ai.provider)
     context = body.context.model_dump()
-    question_context = {**context, 'skill': question_skill} if question_skill.get('id') else context
+    question_context = {'question_language':context.get('question_language','en')}
+    if question_skill.get('id'): question_context['skill']=question_skill
     routing = departments.assignments(s.controls, context)
     question_context = {**question_context, 'department_routing_source':'company_department_suggestions'}
     company_controls = departments.scoped_controls(s.controls, routing)
@@ -468,7 +489,7 @@ def map_user_question(id: str, body: QuestionMappingInput, db: Session = Depends
             raise HTTPException(422, 'Enable HTTP or Ollama AI inference to map a question')
     started = time.perf_counter()
     answer_text = body.answer_text.strip()
-    candidates = ai_call(p.map_question, text, s.controls, a.context, skill, body.departments, answer_text)
+    candidates = ai_call(p.map_question, text, s.controls, {'question_language':a.context.get('question_language','en')}, skill, body.departments, answer_text)
     # Model calls may take time. Do not offer a preview for a superseded revision.
     db.refresh(a)
     if a.current_version != body.expected_version:
@@ -665,10 +686,31 @@ def save_departments(id: str, body: DepartmentAssignments, db: Session = Depends
 def manifest(a):
     return {'assessment_id': a.id, 'standard_id': a.standard_id, 'version': a.current_version}
 
-def assessment_workbook(id: str, db: Session):
+def checklist_header(value: str | None = Header(None, alias="X-Checklist-Header")):
+    import base64, json
+    if not value: return {}
+    try:
+        fields=json.loads(base64.b64decode(value,validate=True))
+        if not isinstance(fields,dict): raise ValueError()
+        out = {key:v[:500] for key,v in fields.items() if isinstance(v,str)}
+        if isinstance(fields.get("interviewees"), dict):
+            out["interviewees"] = {
+                str(k)[:100]: str(val).strip()[:300]
+                for k, val in fields["interviewees"].items()
+                if isinstance(k, str) and isinstance(val, str) and val.strip()
+            }
+        return out
+    except ValueError as exc:
+        raise HTTPException(400,'Invalid checklist header') from exc
+
+
+def assessment_workbook(id: str, db: Session, *, include_agent=True, header=None):
     a = obj(db, Assessment, id)
     s = obj(db, Standard, a.standard_id)
-    run = db.scalars(select(Run).where(Run.assessment_id == id).order_by(Run.created_at, Run.id)).all()
+    agent = current_agent_result(db, a) if include_agent else None
+    if agent:
+        return a, agent_mode.export_run(db, id, agent['id'], header=header)
+    run = [] if agent_mode.mode(db, id) == 'codex' else db.scalars(select(Run).where(Run.assessment_id == id).order_by(Run.created_at, Run.id)).all()
     valid_runs = [r for r in run if not run_stale(db, a, r)]
     routing = departments.assignments(s.controls, a.context, a.questions, current(db,a).answers)
     scoped = departments.scoped_controls(s.controls,routing)
@@ -677,19 +719,19 @@ def assessment_workbook(id: str, db: Session):
                         stale=bool(run) and not valid_runs,
                         unreviewed_ids=valid_runs[-1].skill.get('assessment_plan', {}).get('unanswered_control_ids', []) if valid_runs else [],
                         failed_ids=valid_runs[-1].skill.get('assessment_plan', {}).get('failed_control_ids', []) if valid_runs else [],
-                        department_overrides={c['id']:c['department'] for c in scoped}, context=a.context,
+                        department_overrides={c['id']:c['department'] for c in scoped}, context={"company":(a.context or {}).get("company"), "_header":header if isinstance(header,dict) else {}},
                         failure_warnings=valid_runs[-1].skill.get('assessment_plan',{}).get('warnings',[]) if valid_runs else [])
     return a, data
 
 @app.get('/api/assessments/{id}/export')
-def export_assessment(id: str, db: Session = Depends(get_db)):
-    a, data = assessment_workbook(id, db)
+def export_assessment(id: str, db: Session = Depends(get_db), header=Depends(checklist_header)):
+    a, data = assessment_workbook(id, db, header=header)
     return StreamingResponse(BytesIO(data), media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                              headers={'Content-Disposition': f'attachment; filename="assessment-{id}-v{a.current_version}.xlsx"'})
 
 @app.get('/api/assessments/{id}/preview')
-def preview_assessment(id: str, sheet: str | None = None, page: int = Query(1, ge=1), db: Session = Depends(get_db)):
-    a, data = assessment_workbook(id, db)
+def preview_assessment(id: str, sheet: str | None = None, page: int = Query(1, ge=1), db: Session = Depends(get_db), header=Depends(checklist_header)):
+    a, data = assessment_workbook(id, db, header=header)
     try:
         return {**excel.preview(data, sheet, page), 'version': a.current_version}
     except ValueError as exc:
@@ -708,12 +750,13 @@ def preview_standard(id: str, sheet: str | None = None, page: int = Query(1, ge=
         raise HTTPException(422, str(exc)) from exc
 
 @app.post('/api/assessments/{id}/import')
-async def upload_answers(id: str, file: UploadFile = File(...), db: Session = Depends(get_db)):
+async def upload_answers(id: str, file: UploadFile = File(...), db: Session = Depends(get_db), header=Depends(checklist_header)):
     a = obj(db, Assessment, id)
     s = obj(db, Standard, a.standard_id)
     data = await file_bytes(file, {'.xlsx'})
+    old_answers = current(db, a).answers
     try:
-        routing = departments.assignments(s.controls,a.context,a.questions,current(db,a).answers)
+        routing = departments.assignments(s.controls,a.context,a.questions,old_answers)
         expected_manifest = manifest(a)
         expected_export = None
         uploaded_manifest = excel.read_manifest(data)
@@ -723,14 +766,21 @@ async def upload_answers(id: str, file: UploadFile = File(...), db: Session = De
             if agent_run is not None and agent_run.assessment_id == id and agent_run.revision == a.current_version:
                 expected_manifest = {**expected_manifest, 'experimental': True, 'agent_run_id': agent_run.id}
                 if s.mapping.get('export_profile') == 'sc-original-v1':
-                    expected_export = agent_mode.export_run(db, id, agent_run.id)
+                    expected_export = agent_mode.export_run(db, id, agent_run.id, header=header)
         if expected_export is None and s.mapping.get('export_profile') == 'sc-original-v1':
-            expected_export = assessment_workbook(id, db)[1]
-        answers = excel.import_answers(data, s.mapping, s.controls, expected_manifest, current(db, a).answers,
-            department_overrides={c['id']:c['department'] for c in departments.scoped_controls(s.controls,routing)}, expected_export=expected_export)
+            expected_export = assessment_workbook(id, db, include_agent=False, header=header)[1]
+        imported_interviewees = {}
+        answers = excel.import_answers(data, s.mapping, s.controls, expected_manifest, old_answers,
+            department_overrides={c['id']:c['department'] for c in departments.scoped_controls(s.controls,routing)}, expected_export=expected_export, imported_interviewees=imported_interviewees)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    return replace(db, a, a.current_version, answers, 'excel')
+    imported_count = sum(1 for cid, ans in answers.items() if (ans.get('text') or '').strip() != ((old_answers.get(cid) or {}).get('text') or '').strip())
+    # A blank checklist or a name-only edit should not invalidate an AI run.
+    if s.mapping.get('export_profile') == 'sc-original-v1' and not imported_count:
+        result = assessment_json(db, a)
+    else:
+        result = replace(db, a, a.current_version, answers, 'excel')
+    return {**result, 'imported_count': imported_count, 'imported_interviewees': imported_interviewees}
 
 @app.get('/api/assessments/{id}/revisions')
 def revisions(id: str, db: Session = Depends(get_db)):
@@ -818,9 +868,10 @@ def review_clause_note(id: str, body: NoteReviewInput, db: Session = Depends(get
     related = assessment_policy.related_notes(control, body.text, saved)
     answer = {'text':body.text.strip(), 'status':'unanswered'}
     related_note_rule = ' Credit applicable related facts and cite their source_control_id. Keyword overlap alone does not establish applicability.'
-    base_context = {k: v for k, v in answer_departments.public_context(a.context).items() if k != 'departments'}
+    base_context = {'question_language':a.context.get('question_language','en')}
     context = base_context
     case_control = {k: v for k, v in control.items() if k in {'id', 'requirement'}}
+    case_control.update(standard_profiles.implementation_context(profile, control['id']))
     case_control['related_saved_notes'] = related
     # Same calibration the assessor sees, so "missing" means "not gradable" for both agents.
     grading_examples = []
@@ -855,6 +906,7 @@ def review_clause_note(id: str, body: NoteReviewInput, db: Session = Depends(get
             raise HTTPException(422, 'Configure an HTTP or Ollama AI provider to check missing interview details')
         provider_guidance = note_skill['instructions'] + '\n' + envelope_contract + '\n' + mapping_instruction + related_note_rule
         provider_control = {k: v for k, v in control.items() if k in {'id', 'requirement'}}
+        provider_control.update(standard_profiles.implementation_context(profile, control['id']))
         provider_control['related_saved_notes'] = related
         if grading_examples:
             provider_control['grading_examples'] = grading_examples
@@ -1155,7 +1207,10 @@ def run_assessment(id: str, body: RunInput, db: Session = Depends(get_db)):
 
 def perform_assessment(id: str, body: RunInput, db: Session):
     assessment_jobs.check_cancelled()
-    if not departments.company_departments(obj(db, Assessment, id).context):
+    context = obj(db, Assessment, id).context
+    all_departments = any(str(d).strip().casefold() in {'all', 'all departments', 'ทุกแผนก', 'ทั้งหมด'}
+                          for d in context.get('departments') or [])
+    if not departments.company_departments(context) and not all_departments:
         raise HTTPException(422, 'กรอกและบันทึกข้อมูลการตรวจประเมินในหน้าแรกก่อนเริ่มประเมิน')
     started=time.perf_counter()
     active_mode=agent_mode.mode(db,id)
@@ -1190,13 +1245,13 @@ def perform_assessment(id: str, body: RunInput, db: Session):
     evaluation_controls=[{k:v for k,v in c.items() if k not in {'departments','department'}} for c in s.controls]
     if basis==assessment_policy.SC_ANSWERS:
         grading_cases,grading_snapshot=(ai_call(grading_knowledge.load) if profile.grading_knowledge_enabled else (None,None))
-        evaluation_controls=[{**c,'grading_examples':grading_knowledge.examples(c,grading_cases,enabled=profile.grading_knowledge_enabled),**({'standard_guidance':guidance} if (guidance:=standard_profiles.control_rules(profile,c['id'])) else {})} for c in evaluation_controls]
+        evaluation_controls=[{**c,**standard_profiles.implementation_context(profile,c['id']),'grading_examples':grading_knowledge.examples(c,grading_cases,enabled=profile.grading_knowledge_enabled),**({'standard_guidance':guidance} if (guidance:=standard_profiles.control_rules(profile,c['id'])) else {})} for c in evaluation_controls]
         for control in evaluation_controls:
             control['related_saved_notes'] = assessment_policy.related_notes(control, answers.get(control['id'], {}).get('text', ''), answers)
         skill_snapshot['grading_knowledge']=grading_snapshot
         skill_snapshot['prompt_compaction_version']=PROMPT_COMPACTION_VERSION
     skill_snapshot['standard_profile']=prof_snap
-    assessment_context={k:v for k,v in answer_departments.public_context(context).items() if k!='departments'}
+    assessment_context={'question_language':context.get('question_language','en')}
     payload={'controls':evaluation_controls,'context':assessment_context,'questions':scoped_questions,
              'answers':answers,'evidence':evidence,'policies':list(latest.values()),'skill':skill_snapshot,'standard':std_meta}
     if basis==assessment_policy.SC_ANSWERS and not p.name.startswith('offline'):
@@ -1323,13 +1378,13 @@ def review_auditor_feedback(id: str, feedback_id: str, body: FeedbackReviewInput
     return agent_mode.review_feedback(db,id,feedback_id,body)
 
 @app.get('/api/assessments/{id}/agent-runs/{run_id}/export')
-def export_agent_run(id: str,run_id: str,db: Session = Depends(get_db)):
-    data=agent_mode.export_run(db,id,run_id)
+def export_agent_run(id: str,run_id: str,db: Session = Depends(get_db), header=Depends(checklist_header)):
+    data=agent_mode.export_run(db,id,run_id,header=header)
     return StreamingResponse(BytesIO(data),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':f'attachment; filename="experimental-{run_id}.xlsx"'})
 
 @app.get('/api/assessments/{id}/agent-runs/{run_id}/preview')
-def preview_agent_run(id: str,run_id: str,sheet: str | None = None,page: int = Query(1,ge=1),db: Session = Depends(get_db)):
-    try:return {**excel.preview(agent_mode.export_run(db,id,run_id),sheet,page),'version':'experimental'}
+def preview_agent_run(id: str,run_id: str,sheet: str | None = None,page: int = Query(1,ge=1),db: Session = Depends(get_db), header=Depends(checklist_header)):
+    try:return {**excel.preview(agent_mode.export_run(db,id,run_id,header=header),sheet,page),'version':'experimental'}
     except ValueError as exc:raise HTTPException(422,str(exc)) from exc
 
 

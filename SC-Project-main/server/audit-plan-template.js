@@ -1,3 +1,4 @@
+import {isWorkday,auditSchedule} from "../shared/work-calendar.js";
 import fs from "node:fs/promises";
 import {fileURLToPath} from "node:url";
 import {createHash} from "node:crypto";
@@ -8,7 +9,7 @@ import {kickoffScope} from "../shared/kickoff-scope.js";
 import {detachProposalTemplate} from "./proposal-template.js";
 import {assertProposalDocumentStructure} from "./manload-proposal.js";
 import {resolveWorkspaceTemplate} from "./template-paths.js";
-const source=resolveWorkspaceTemplate("5. SC202512-03-ECQSG_Empyrion_Digital_Internal_Audit_Plan_v2.0.docx");
+const source=resolveWorkspaceTemplate("5. SC202512-03-ECQSG_Empyrion_Digital_Internal_Audit_Plan_v2.0.docx","SC_AUDIT_PLAN_TEMPLATE_PATH");
 const W="http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const all=(n,t)=>Array.from(n.getElementsByTagName("w:"+t));
 const children=n=>Array.from(n.childNodes).filter(x=>x.nodeType===1);
@@ -19,22 +20,28 @@ const clean=v=>String(v??"").trim();
 const dateLabel=d=>new Date(d+"T00:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"});
 const datesBetween=(a,b)=>{
  if(!(workingDaysBetween(a,b)>0))return [];
- const result=[];for(let t=Date.parse(a+"T00:00:00Z");t<=Date.parse(b+"T00:00:00Z");t+=86400000){const d=new Date(t);if(d.getUTCDay()>0&&d.getUTCDay()<6)result.push(d.toISOString().slice(0,10));if(result.length>60)throw Error("Audit schedule exceeds 60 working days.");}return result;
+ const result=[];for(let t=Date.parse(a+"T00:00:00Z");t<=Date.parse(b+"T00:00:00Z");t+=86400000){const d=new Date(t);if(isWorkday(t))result.push(d.toISOString().slice(0,10));if(result.length>60)throw Error("Audit schedule exceeds 60 working days.");}return result;
 };
 export function auditPlanInputs(data){
  const plan=data.plan||{},brief=data.brief||{},team=data.team||[];
- const auditTasks=(data.phases||[]).filter(t=>/^internal audit$/i.test(clean(t.phase_name)));
+ const auditTasks=(data.phases||[]).filter(t=>/\b(?:internal[\s-]+audit(?:ing)?|ia)\b|ตรวจ(?:ประเมิน|สอบ)ภายใน/i.test(clean(t.phase_name)) && !/report|workshop|training|prepar|follow.up|corrective|รายงาน|อบรม/i.test(t.phase_name));
  const coded=auditTasks.filter(t=>clean(t.phase_code).toUpperCase()==="C2");
  const selected=coded.length===1?coded[0]:auditTasks.length===1?auditTasks[0]:null;
  const task=selected?planningTask(selected,team,planningWorksheet(plan.delivery_mode)):null;
  const explicit=brief.is_approved===1&&brief.audit_start&&brief.audit_end;
- const dates=explicit?datesBetween(brief.audit_start,brief.audit_end):task?datesBetween(task.start_date,task.end_date):[];
+ const originalDates=explicit?datesBetween(brief.audit_start,brief.audit_end):task?datesBetween(task.start_date,task.end_date):[];
+ const dates=data.auditDays!=null?auditSchedule(data.auditStart||originalDates[0],Number(data.auditDays)):originalDates;
  const mode=task?.onsite_days>0&&task?.offsite_days>0?"Hybrid":task?.onsite_days>0?"Onsite":task?.offsite_days>0?"Remote":unknown;
  const allocated=(task?.teamAllocations||[]).filter(m=>clean(m.name)&&clean(m.role));
  const assigned=allocated.length?allocated:task?.responsible_members?team.filter(m=>clean(m.display_name)&&clean(m.role_title)&&task.responsible_members.split(",").map(clean).includes(m.display_name)).map(m=>({name:m.display_name,role:m.role_title})): [];
- return {dates,mode,assigned,task,explicit:!!explicit,conflict:!!(explicit&&task?.start_date&&(brief.audit_start!==task.start_date||brief.audit_end!==task.end_date))};
+ return {dates,mode,assigned,task,explicit:!!explicit,conflict:(data.auditDays!=null && dates.join()!==originalDates.join())||!!(explicit&&task?.start_date&&(brief.audit_start!==task.start_date||brief.audit_end!==task.end_date))};
 }
 // Dossier fields are recorded project inputs, not proof of an approved scope.
+export function scopeDepartments(saved,...sources){
+ const named=sources.map(s=>clean(s).match(/(?:^|\n)\s*(?:departments?(?: in scope)?|แผนก)\s*[:：]\s*([^\n]+)/i)?.[1]).find(Boolean);
+ const usable=s=>s&&!/names not provided|^\d+\s*(?:departments?|แผนก)?$/i.test(clean(s));
+ return [...new Set((usable(saved)?saved:usable(named)?named:"").split(/[,;\n]/).map(clean).filter(Boolean))];
+}
 export function auditPlanDetails(data){
  const plan=data.plan||{},brief=data.brief||{},project=data.project||{},client=data.client||{},engagement=data.engagement||{};
  const service=clean(plan.manload_service_name||project.service_name||plan.service_summary);
@@ -42,6 +49,7 @@ export function auditPlanDetails(data){
  const sources=[brief.is_approved===1?brief.project_scope:"",plan.onsite_scope,plan.offsite_scope,project.scope_of_work];
  const scope=kickoffScope(...sources.filter(value=>scopeText(value)!==scopeText(service)));
  const departments=[...new Set((Array.isArray(engagement.departments)?engagement.departments:[]).map(clean).filter(Boolean))];
+ if(!departments.length)departments.push(...scopeDepartments(plan.in_scope_departments,...sources));
  const count=clean(plan.in_scope_departments),headcount=engagement.headcount??plan.in_scope_headcount;
  const address=clean(client.registered_address);
  return {scope,service,departments,count,headcount,address};

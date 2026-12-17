@@ -4,6 +4,7 @@ from zipfile import ZipFile, BadZipFile, ZIP_DEFLATED
 from copy import deepcopy
 import json
 import posixpath
+import re
 from lxml import etree as ET
 from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
@@ -19,6 +20,10 @@ MAX_BYTES = 10 * 1024 * 1024
 ASSESSMENT_STATUS_LABELS = {'met': 'ผ่าน', 'gap': 'ไม่ผ่าน', 'partial': 'ผ่านบางส่วน',
                             'needs_review': 'ต้องตรวจเพิ่ม', 'not_applicable': 'ไม่เกี่ยวข้อง'}
 STATUS_METADATA = 'assessment-status-v1'
+XML_ILLEGAL_RE = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x84\x86-\x9f]')
+
+def clean_xml_text(value):
+    return XML_ILLEGAL_RE.sub('', str(value))
 
 def xml(data):
     return ET.fromstring(data, parser=ET.XMLParser(resolve_entities=False, no_network=True))
@@ -83,6 +88,43 @@ def preview(data, sheet=None, page=1):
 
 def parse_standard(data, mapping):
     wb = read(data)
+    if 'sheet' not in mapping and 'Clause 4-10' in wb.sheetnames and 'Annex 5-8' in wb.sheetnames:
+        from . import native_sc
+        controls = []
+        seen = set()
+        for sheet_name, req_col in [('Clause 4-10', 'U'), ('Annex 5-8', 'Q')]:
+            ws = wb[sheet_name]
+            for r in range(19, ws.max_row + 1):
+                heading = str(ws[f'{req_col}{r}'].value or '').strip()
+                match = re.match(r'^(\d+\.\d+(?:\.\d+)?)\b', heading) or re.search(r'\((\d+\.\d+(?:\.\d+)?)\s', heading)
+                if not match:
+                    continue
+                child = re.search(r'\((\d+\.\d+(?:\.\d+)?)\s', heading)
+                cid = ('A.' + match[1]) if sheet_name.startswith('Annex') else (child[1] if child else match[1])
+                question = str(ws[f'B{r}'].value or '').strip()
+                if not question or cid in seen:
+                    continue
+                seen.add(cid)
+                # Person in charge is project-specific, never a standard department.
+                controls.append({
+                    'id': cid,
+                    'requirement': heading + '\n\n' + question,
+                    'department': 'All',
+                    'row': r
+                })
+        if controls:
+            config = {
+                'sheet': 'Clause 4-10',
+                'header_row': 18,
+                'columns': {'id': 'Clause', 'requirement': 'Requirement', 'department': 'Person in charge', 'answer': 'Internal Audit note', 'status': 'Status', 'result': 'Result'},
+                'indices': {'id': 21, 'requirement': 2, 'department': 32, 'answer': 31, 'status': 26, 'result': 30}
+            }
+            try:
+                native_sc.validate_controls(controls)
+                config['export_profile'] = native_sc.PROFILE
+            except ValueError:
+                pass
+            return controls, config
     sheet = mapping.get('sheet', wb.sheetnames[0])
     row = mapping.get('header_row', 1)
     if sheet == META or sheet not in wb.sheetnames or not isinstance(row, int) or row < 1:
@@ -164,7 +206,7 @@ def set_cell(root, row_num, col_num, value):
     cell.attrib['t'] = 'inlineStr'
     text = ET.SubElement(ET.SubElement(cell, f'{{{NS}}}is'), f'{{{NS}}}t', {'{http://www.w3.org/XML/1998/namespace}space': 'preserve'})
     # inline strings deliberately prevent Excel formula injection.
-    text.text = str(value)
+    text.text = clean_xml_text(value)
 
 
 def white_cell_fills(parts, root, refs, unlock=False):
@@ -253,6 +295,40 @@ def unprotect_all_sheets(parts):
         unprotect_sheet(root)
         parts[path]=ET.tostring(root,encoding='utf-8',xml_declaration=True)
 
+
+def drop_calc_chain(parts):
+    """Remove stale calcChain.xml and force fullCalcOnLoad so Excel recalculates cleanly."""
+    parts.pop('xl/calcChain.xml', None)
+    rels_path = 'xl/_rels/workbook.xml.rels'
+    if rels_path in parts:
+        rels = xml(parts[rels_path])
+        changed = False
+        for rel in list(rels):
+            rtype = rel.get('Type', '')
+            target = rel.get('Target', '')
+            if rtype.endswith('/calcChain') or target.endswith('calcChain.xml'):
+                rels.remove(rel)
+                changed = True
+        if changed:
+            parts[rels_path] = ET.tostring(rels, encoding='utf-8', xml_declaration=True)
+    types_path = '[Content_Types].xml'
+    if types_path in parts:
+        types = xml(parts[types_path])
+        changed = False
+        for node in list(types):
+            if node.get('PartName') == '/xl/calcChain.xml':
+                types.remove(node)
+                changed = True
+        if changed:
+            parts[types_path] = ET.tostring(types, encoding='utf-8', xml_declaration=True)
+    wb_path = 'xl/workbook.xml'
+    if wb_path in parts:
+        wb = xml(parts[wb_path])
+        calc_pr = wb.find(f'{{{NS}}}calcPr')
+        if calc_pr is not None:
+            calc_pr.set('fullCalcOnLoad', '1')
+            parts[wb_path] = ET.tostring(wb, encoding='utf-8', xml_declaration=True)
+
 def export(template, mapping, controls, answers, manifest, results=None, questions=None, stale=False, unreviewed_ids=None, failed_ids=None, department_overrides=None, context=None, failure_warnings=None):
     if mapping.get("export_profile") == "sc-original-v1":
         from . import native_sc
@@ -322,6 +398,7 @@ def export(template, mapping, controls, answers, manifest, results=None, questio
     for name, tree in [('xl/workbook.xml', wb), ('xl/_rels/workbook.xml.rels', rels), ('[Content_Types].xml', types)]:
         parts[name] = ET.tostring(tree, encoding='utf-8', xml_declaration=True)
     unprotect_all_sheets(parts)
+    drop_calc_chain(parts)
     out = BytesIO()
     with ZipFile(out, 'w', ZIP_DEFLATED) as z:
         for name, content in parts.items():
@@ -341,12 +418,11 @@ def read_manifest(data):
         if wb is not None:
             wb.close()
 
-def import_answers(data, mapping, controls, manifest, original_answers=None, department_overrides=None, expected_export=None):
-    wb = read(data)
-    if mapping.get("export_profile") == "sc-original-v1" and "Clause 4-10" in wb.sheetnames:
-        wb.close()
+def import_answers(data, mapping, controls, manifest, original_answers=None, department_overrides=None, expected_export=None, imported_interviewees=None):
+    if mapping.get("export_profile") == "sc-original-v1":
         from . import native_sc
-        return native_sc.import_answers(data,controls,manifest,original_answers,expected_export)
+        return native_sc.import_answers(data,controls,manifest,original_answers,expected_export,imported_interviewees)
+    wb = read(data)
     try:
         actual = json.loads(wb[META]['A1'].value)
     except Exception as exc:

@@ -29,7 +29,7 @@ function durationLabel(ms) {
 const tokenNumber = new Intl.NumberFormat("en");
 
 const estimateMethod = {
-  "activity-review": "Local AI compared Scope/TOR with each reference activity. Adjustments need a quote from the scope. Other activities keep their reference effort.",
+  "activity-review": "Colab AI compared Scope/TOR with each reference activity. Adjustments need a quote from the scope. Other activities keep their reference effort.",
   rules: "The activity review was unavailable. This provisional estimate uses the reference plan, department count, headcount and selected project size."
 };
 
@@ -211,17 +211,17 @@ export default function ProjectIntakeWizard({ onClose, onSave, onComplete, allow
     }
   };
 
-  const finish = () => { if (project && manloadResult) onComplete?.(project); };
+  const finish = () => { if (project) onComplete?.(project); };
   const hasResult = Boolean(project);
   return <ModalFrame className="project-intake-modal" labelledBy="project-intake-title" onClose={onClose} busy={busy}>
-      <div className="modal-heading"><div><small>SC WORKSPACE · PROJECT INTAKE</small><h2 id="project-intake-title">{hasResult ? manloadResult ? "Manload generated" : "Review project & generate Manload" : "Create new project"}</h2><p>{hasResult ? `${project.name} · ${project.project_code || project.id}` : "Enter the engagement details and Scope of Work. Generate the Manload after creating the project."}</p></div><button className="icon-button" type="button" onClick={onClose} disabled={busy}><X size={17}/></button></div>
+      <div className="modal-heading"><div><small>SC WORKSPACE · PROJECT INTAKE</small><h2 id="project-intake-title">{hasResult ? manloadResult ? (manloadResult.review?.scope?.method==="activity-review"?"Manload generated":"Provisional Manload") : "Review project & generate Manload" : "Create new project"}</h2><p>{hasResult ? `${project.name} · ${project.project_code || project.id}` : "Enter the engagement details and Scope of Work. Generate the Manload after creating the project."}</p></div><button className="icon-button" type="button" onClick={onClose} disabled={busy}><X size={17}/></button></div>
       {error && <div className="auth-error project-intake-alert"><AlertCircle size={15}/><span>{error}</span></div>}
       {notice && <div className="project-intake-success"><CheckCircle2 size={15}/><span>{notice}</span></div>}
       {!hasResult ? <form onSubmit={submit}>
         <div className="project-intake-grid">
           <label className="field">Customer Name<input required autoFocus maxLength={160} value={customerName} onChange={event => setCustomerName(event.target.value)} placeholder="Enter customer / organization name"/></label>
           <label className="field">Project Code<input required maxLength={80} value={projectCode} onChange={event => setProjectCode(event.target.value)} placeholder="e.g. SC2026-001"/></label>
-          <label className="field">Service Name<select required value={serviceName} onChange={event => setServiceName(event.target.value)}><option value="ISO/IEC 27001:2022 Implement and Certification">ISO/IEC 27001:2022 Implement and Certification</option></select></label>
+          <label className="field">Service Name<select required value={serviceName} onChange={event => setServiceName(event.target.value)}><option value="ISO/IEC 27001:2022 Implement and Certification">ISO/IEC 27001:2022 Implement and Certification</option><option>ISO/IEC 27001:2022 Surveillance</option><option>ISO/IEC 27001:2022 Recertification</option></select></label>
           <label className="field">Project Size<select value={projectSize} onChange={event => setProjectSize(event.target.value)}><option value="S">S · Small</option><option value="M">M · Medium</option><option value="L">L · Large</option></select></label>
           <label className="field">Organization Type<select required value={organizationType} onChange={event => { setOrganizationType(event.target.value); if (event.target.value !== "government") setTorFile(null); }}><option value="private">Private Sector</option><option value="government">Government</option></select></label>
         </div>
@@ -237,7 +237,7 @@ export default function ProjectIntakeWizard({ onClose, onSave, onComplete, allow
         <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose} disabled={busy}>Cancel</button><button type="submit" className="primary-button action-positive" disabled={busy || !customerName.trim() || !projectCode.trim() || (!scopeOfWork.trim() && !torFile)}>{busy ? <><LoaderCircle size={15} className="project-intake-spin"/> Creating project...</> : <><Plus size={15}/> Create project</>}</button></div>
       </form> : <div className="project-intake-review">
         {!manloadResult && generationStarted === null && <div className="project-intake-source project-intake-project-review"><div className="project-intake-source-heading"><CheckCircle2 size={17}/><div><b>Project created · review before Manload</b><small>Project details and Scope of Work are saved. Check the scope, then start Manload generation.</small></div></div><div className="project-intake-review-facts"><span><small>Customer</small><b>{project.client || customerName}</b></span><span><small>Project Code</small><b>{project.project_code || projectCode}</b></span><span><small>Service</small><b>{project.service_name || serviceName}</b></span><span><small>Project Size</small><b>{project.project_size || projectSize}</b></span></div><label className="field project-intake-review-scope">Scope of Work<textarea rows={4} maxLength={20000} value={scopeOfWork} onChange={event => setScopeOfWork(event.target.value)} placeholder={project.torExtractedText?.trim() ? "Optional manual scope notes to combine with the extracted TOR..." : "No readable text was extracted from the TOR. Enter a manual Scope of Work summary here, then click Generate Manload..."} /></label></div>}
-        {project.tor_source_filename && <div className="project-intake-source project-intake-tor-review"><div className="project-intake-source-heading"><FileText size={17}/><div><b>TOR extraction status</b><small>{project.tor_source_filename} · {project.torExtraction?.method || "document-text"}</small></div></div><div className="project-intake-tor-meta"><span>{project.torExtraction?.status === "ocr_review_required" ? "OCR completed · review required" : project.torExtraction?.status === "text_extracted" ? "Text extracted" : "Manual review required"}</span><span>{project.torExtraction?.pageCount || "?"} pages</span><span>{project.torExtraction?.characterCount || 0} extracted characters</span>{project.torExtraction?.includedPages?.length > 0 && <span>Selected pages: {project.torExtraction.includedPages.join(", ")}</span>}</div>{project.torExtraction?.warning && <small className="project-intake-tor-warning">{project.torExtraction.warning}</small>}{project.torExtractedText && <details className="project-intake-tor-text"><summary>Review extracted TOR text</summary><pre>{project.torExtractedText}</pre></details>}</div>}
+        {project.tor_source_filename && <div className="project-intake-source project-intake-tor-review"><div className="project-intake-source-heading"><FileText size={17}/><div><b>TOR extraction status</b><small>{project.tor_source_filename} · {project.torExtraction?.method || "document-text"}</small></div></div><div className="project-intake-tor-meta"><span>{project.torExtraction?.status === "ocr_review_required" ? "OCR completed · review required" : ["text_extracted","not_needed"].includes(project.torExtraction?.status) ? "Text extracted" : "Manual review required"}</span><span>{project.torExtraction?.pageCount || "?"} pages</span><span>{project.torExtraction?.characterCount || 0} extracted characters</span>{project.torExtraction?.includedPages?.length > 0 && <span>Selected pages: {project.torExtraction.includedPages.join(", ")}</span>}</div>{project.torExtraction?.warning && <small className="project-intake-tor-warning">{project.torExtraction.warning}</small>}{project.torExtractedText && <details className="project-intake-tor-text"><summary>Review extracted TOR text</summary><pre>{project.torExtractedText}</pre></details>}</div>}
         {generationStarted !== null && <section className="manload-live-progress" aria-label="Manload progress">
           <header>
             <strong role="status">{manloadProgressStages[activeStageIndex]?.[1] || "Generating Manload"}</strong>
@@ -259,7 +259,7 @@ export default function ProjectIntakeWizard({ onClose, onSave, onComplete, allow
           </> : <small>Token usage unavailable.</small>}
         </div>}
         {manloadResult && <div className="project-intake-import-summary">
-          <b><CheckCircle2 size={14}/> Complete Manload generated and saved</b>
+          <b><CheckCircle2 size={14}/> {manloadResult.review?.scope?.method==="activity-review"?"AI-reviewed Manload saved · verify the estimate":"Provisional estimate saved · AI activity review unavailable. Verify effort before finalizing."}</b>
           <div>
             <span>{manloadResult.sectionCount} phase groups</span>
             <span>{manloadResult.phaseCount} activities</span>
@@ -277,7 +277,7 @@ export default function ProjectIntakeWizard({ onClose, onSave, onComplete, allow
         {manloadResult?.review && <ManloadReview review={manloadResult.review}/>}
         {preview && <div className="project-intake-import-summary"><b><CheckCircle2 size={14}/> Manload workbook imported</b><div><span>{preview.sheets?.onsite?.sections?.length || 0} phases</span><span>{(preview.sheets?.onsite?.sections || []).reduce((sum, section) => sum + (section.tasks || []).length, 0)} activities</span><span>{preview.team?.filter(member => member.name).length || 0} named team members</span></div><small>{preview.projectIdentity?.projectCode || "Project code not supplied"} · {preview.header?.serviceName || "Service name not supplied"}</small></div>}
         {extraction && <>
-          <div className="project-intake-section-title"><Sparkles size={16}/> Extracted facts <span>{extraction.model || "Local model"}</span></div>
+          <div className="project-intake-section-title"><Sparkles size={16}/> Extracted facts <span>{extraction.model || "Colab model"}</span></div>
           {extraction.warning && <div className="project-intake-alert"><AlertCircle size={15}/><span>{extraction.warning}</span></div>}
           <div className="project-intake-facts">{facts.map(item => <div key={item.key}><small>{item.key.replaceAll("_", " ")}</small><b>{item.value}</b></div>)}{facts.length === 0 && <div className="project-intake-empty">No facts were extracted. Check the source text and try again.</div>}</div>
           <div className="project-intake-section-title">Evidence quotes <span>{Object.keys(extraction.facts?.evidence || {}).length} grounded fields</span></div>
@@ -286,7 +286,7 @@ export default function ProjectIntakeWizard({ onClose, onSave, onComplete, allow
           <div className="project-intake-missing">{(extraction.facts?.missing || []).map((item, index) => <div key={`${item.field}-${index}`}><b>{item.field}</b><span>{item.question}</span></div>)}</div>
           <p className="project-intake-footnote">These are AI suggestions, not approved project facts. Review and confirm them before using them in client-facing documents. Existing Manload values remain the source of truth.</p>
         </>}
-        <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose} disabled={busy}>Close</button>{manloadResult ? <button type="button" className="primary-button action-positive" onClick={finish}><ArrowRight size={15}/> Open Manload workspace</button> : <button type="button" className="primary-button action-positive" onClick={retryGeneration} disabled={busy}>{busy ? <><LoaderCircle size={15} className="project-intake-spin"/> Generating Manload...</> : <><Sparkles size={15}/> Generate Manload</>}</button>}</div>
+        <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose} disabled={busy}>Close</button>{error&&!manloadResult&&<button type="button" className="secondary-button" onClick={finish}>Open Manload to import</button>}{manloadResult ? <button type="button" className="primary-button action-positive" onClick={finish}><ArrowRight size={15}/> Open Manload workspace</button> : <button type="button" className="primary-button action-positive" onClick={retryGeneration} disabled={busy}>{busy ? <><LoaderCircle size={15} className="project-intake-spin"/> Generating Manload...</> : <><Sparkles size={15}/> Generate Manload</>}</button>}</div>
       </div>}
   </ModalFrame>;
 }

@@ -295,7 +295,7 @@ function parseJsonResponse(text) {
   const start = cleaned.indexOf("{");
   const end = cleaned.lastIndexOf("}");
   if (start >= 0 && end > start) return JSON.parse(cleaned.slice(start, end + 1));
-  throw new Error("The local model did not return valid JSON.");
+  throw new Error("The Colab model did not return valid JSON.");
 }
 
 export const extractionInstructions = [
@@ -357,8 +357,8 @@ export async function extractSowFacts(sourceText, options = {}) {
     result = { model: "deterministic-rules", usage: null };
     facts = groundSowFacts(applyDeterministicSowPatterns(emptyFacts(), text), text);
     errors = validateSowFacts(facts, text);
-    if (errors.length) throw new Error("Local AI did not produce usable facts and deterministic SOW extraction could not validate: " + errors.slice(0, 8).join("; "));
-    return { facts, model: result.model, usage: null, requiresReview: true, extractionMode: "deterministic-fallback", warning: "Local AI did not produce usable facts. Explicitly labelled facts were extracted using deterministic rules only." };
+    if (errors.length) throw new Error("Colab AI did not produce usable facts and deterministic SOW extraction could not validate: " + errors.slice(0, 8).join("; "));
+    return { facts, model: result.model, usage: null, requiresReview: true, extractionMode: "deterministic-fallback", warning: "Colab AI did not produce usable facts. Explicitly labelled facts were extracted using deterministic rules only." };
   }
   return { facts, model: result.model, usage: result.usage || null, requiresReview: true };
 }
